@@ -1,4 +1,4 @@
-﻿`timescale 1ns/1ps
+`timescale 1ns/1ps
 // -------------------------------------------------------------------------
 // sa_to_adder_tree_wrapper
 //
@@ -29,6 +29,12 @@
 // from an external clock-cycle delay, not on the SAs' in_valid outputs, so
 // SA in_valid is left unconnected here. act_sat (saturation to 8 bits) is
 // added after the DSA, started by act_start from the controller.
+//
+// 2026-11-29: new input dsa_clear from the controller (nemo_top_wrapper
+// Rev 5 pulses it at the start of every column position, 16 per inference).
+// The DSA's synchronous active-low reset is now ~(reset | dsa_clear), so a
+// 1-cycle dsa_clear pulse clears acc_out at that clock edge. The tree and
+// act_sat still reset only on 'reset' (act_out stays held across the clear).
 // -------------------------------------------------------------------------
 
 module sa_to_adder_tree_wrapper #(
@@ -67,7 +73,8 @@ module sa_to_adder_tree_wrapper #(
     // ---- start of a tree calculation (from the external clock-cycle delay) ----
     input  logic        start,
 
-    // ---- DSA (Digital Shift Accumulator) output ----
+    // ---- DSA (Digital Shift Accumulator) ----
+    input  logic        dsa_clear,   // 1-cycle synchronous clear from the controller
     output logic [18:0] acc_out,
 
     // ---- activation (saturation) ----
@@ -200,7 +207,7 @@ module sa_to_adder_tree_wrapper #(
 
     dsa u_dsa (
         .clk               (clk),
-        .rst_n             (~reset),
+        .rst_n             (~(reset | dsa_clear)),   // chip reset or per-column clear
         .tree_result_valid (out_valid),
         .vec_in            (sum),
         .acc_out           (acc_out),
@@ -236,6 +243,8 @@ module sa_to_adder_tree_wrapper #(
     ANTENNA_18_SVT_WTN ant_start     (.I(start));
     ANTENNA_18_SVT_WTN ant_act_start (.I(act_start));
     ANTENNA_18_SVT_WTN ant_act_valid (.I(act_valid));
+    // 2026-11-29: same convention for the new dsa_clear input port.
+    ANTENNA_18_SVT_WTN ant_dsa_clear (.I(dsa_clear));
     genvar gb;
     generate
         for (gb = 0; gb < 8; gb = gb + 1) begin : GEN_ACT_ANT

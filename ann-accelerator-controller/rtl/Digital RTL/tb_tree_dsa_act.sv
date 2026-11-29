@@ -1,4 +1,4 @@
-﻿`timescale 1ns/1ps
+`timescale 1ns/1ps
 
 // Full digital chain: adder tree -> DSA -> act_sat.
 // 'start' is pulsed once per bit-plane (8 per inference, MSB plane first),

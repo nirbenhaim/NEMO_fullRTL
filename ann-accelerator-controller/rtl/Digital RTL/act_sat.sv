@@ -1,4 +1,4 @@
-﻿`timescale 1ns/1ps
+`timescale 1ns/1ps
 // -------------------------------------------------------------------------
 // act_sat (activation: saturation)
 //

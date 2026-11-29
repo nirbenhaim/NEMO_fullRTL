@@ -1,5 +1,5 @@
-﻿#!/bin/bash
-# Compile + run the start/act_sat RTL (sv_files_start_sat). Run from this folder: bash run_sim.sh
+#!/bin/bash
+# Compile + run the start/act_sat RTL with dsa_clear (sv_files_start_sat_ant_dsaclr). Run from this folder: bash run_sim.sh
 STD=/tools/kits/tower/libs/TS18PM/tsl18fs191svt_wtn_Rev_2022.03/lib/verilog
 OPT="-full64 -sverilog -kdb -debug_access+all -timescale=1ns/1ps"
 # 1) adder tree alone
@@ -10,3 +10,6 @@ vcs $OPT antenna_sim_stub.sv addr_tree_Nir_flow.sv dsa.sv act_sat.sv tb_tree_dsa
 ./simv_chain -l sim_chain.log
 # 3) wrapper elaboration check (no stimulus: the SA stub has no outputs)
 vcs $OPT antenna_sim_stub.sv SA_macro.sv addr_tree_Nir_flow.sv dsa.sv act_sat.sv sa_to_adder_tree_wrapper.sv -v $STD/tsl18fs191svt_wtn.v -v $STD/tsl18fs191svt_wtn_udp.v -top sa_to_adder_tree_wrapper -o simv_wrapper -l vcs_wrapper_compile.log
+# 4) tree -> DSA -> act_sat with the per-column dsa_clear (2026-11-29)
+vcs $OPT antenna_sim_stub.sv addr_tree_Nir_flow.sv dsa.sv act_sat.sv tb_tree_dsa_act_dsaclr.sv -v $STD/tsl18fs191svt_wtn.v -v $STD/tsl18fs191svt_wtn_udp.v -top tb_tree_dsa_act_dsaclr -o simv_dsaclr -l vcs_dsaclr_compile.log
+./simv_dsaclr -l sim_dsaclr.log

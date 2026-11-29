@@ -1,4 +1,4 @@
-﻿`timescale 1ns/1ps
+`timescale 1ns/1ps
 // Simulation-only stub for the physical-only antenna diode cell.
 // Real synthesis/P&R uses the actual tsl18 library cell; this stub exists
 // only so RTL-level functional sim can elaborate the generate-block
