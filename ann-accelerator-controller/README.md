@@ -1,7 +1,7 @@
 # ANN Accelerator Controller for a Y-Flash Memristor Array
 
-A SystemVerilog hardware controller that programs, erases, verifies, reads, and
-runs inference on an Analog Neural Network (ANN) implemented on a **Y-Flash
+A SystemVerilog hardware controller that programs, erases, reads (with an
+expected-weight compare), and runs inference on an Analog Neural Network (ANN) implemented on a **Y-Flash
 memristor crossbar**. The controller bridges a host (via a parallel interface)
 to the analog ANN core and an on-chip input buffer, generating the precise
 pulse trains required for in-memory computing.
@@ -19,15 +19,21 @@ The design implements a host-driven controller (`ann_controller`) that decodes
 | Command | Code (`cmd[2:0]`) | Action |
 |---------|-------------------|--------|
 | `CMD_HIZ`   | `000` | Idle / high-Z, no pulses |
-| `CMD_READ`  | `001` | Read a weight from the memristor |
-| `CMD_PROG`  | `010` | Program a weight at an address (with LUT-based pulse count) |
-| `CMD_ERASE` | `011` | Erase a weight at an address |
+| `CMD_READ`  | `001` | Read a weight from the memristor and compare it with the expected weight in the payload (`read_match`) |
+| `CMD_PROG`  | `010` | Program a weight at an address (`pulse_num` PROG pulses) |
+| `CMD_ERASE` | `011` | Erase a weight at an address (`pulse_num` ERASE pulses) |
 | `CMD_INF`   | `100` | Collect the 256-entry input vector, run the bit-serial inference (16 column positions × 8 planes, MSB first) |
 
-Programming is **closed-loop**: after each `PROG`, the controller enters a
-`VERIFY` read; if the cell is under-programmed it re-applies `PROG` pulses (up
-to `MAX_PROG_RETRIES = 3`), and if over-programmed it falls back to `ERASE`
-then re-programs (up to 3 erase retries).
+`PROG` and `ERASE` apply a pulse count taken from the external input
+`pulse_num[7:0]` (pad / FPGA), latched when the command is accepted;
+`pulse_num = 0` means the command is ignored (no pulse, never busy). Both run
+one shared sub-FSM (`PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK →
+PE_COMPLETE`) and differ only in the pulse code and width (`TPROG` / `TERASE`).
+There is no on-chip verify or retry: verification is a host **READ-compare** of
+a single cell. The READ payload's low 4 bits carry the expected weight and the
+controller returns `read_match = (weight_read_data == expected)`.
+
+The system clock `clk` is supplied from an external source (pad / FPGA).
 
 ## 2. Architecture
 
@@ -52,9 +58,9 @@ Three RTL blocks compose the system (see `tb/Controller/tb/parallel_interface_co
 
 | Module | File | Role |
 |--------|------|------|
-| `ann_controller` | `rtl/Controller/controller.sv` | Top-level FSM (9 states + PROG/VERIFY/ERASE sub-FSMs), pulse generation |
+| `ann_controller` | `rtl/Controller/controller.sv` | Top-level FSM (7 states + shared PROG/ERASE sub-FSM), pulse generation, READ compare |
 | `parallel_interface` | `rtl/Parallel_Interface/parallel_interface.sv` | Host word decode, reserved-bits/range validation, `valid` generation |
-| `input_buffer` | `rtl/Input_Buffer/input_buffer.sv` | 256×8-bit buffer; full-byte read for verify, 256 bit-serial `data_lanes` for compute |
+| `input_buffer` | `rtl/Input_Buffer/input_buffer.sv` | 256×8-bit buffer; full-byte read port, 256 bit-serial `data_lanes` for compute |
 | `ann_arch_pkg` | `rtl/common/ann_arch_pkg.sv` | Array geometry (4 PE × 16 SA × 16×64), packed address & 32-bit word format — single source of truth |
 | `controller_pkg` | `rtl/Controller/controller_pkg.sv` | States, pulse-train parameters & helpers |
 | `parallel_interface_pkg` | `rtl/Parallel_Interface/parallel_interface_pkg.sv` | `cmd_t`, host-word pack/unpack |
@@ -66,7 +72,7 @@ Three RTL blocks compose the system (see `tb/Controller/tb/parallel_interface_co
 rtl/           RTL: Controller/, Parallel_Interface/, Input_Buffer/, common/
 tb/            Testbenches + file_list/ + do/waves/ per module
 scripts/       run_sim.py (automation), extract_digits_to_csv.py (INF stimulus)
-target/        Generated reports/logs + programming_inputs/ (LUT, weight matrix)
+target/        Generated reports/logs (Controller/: prog_erase/, read/, inf/)
 docs/          Block diagrams, user manual (LaTeX → PDF), verification catalog & runbooks
                (`docs/verification/`: TESTBENCH_CATALOG, REGULAR/WAVE runbooks)
 report/        Final report and reference papers
@@ -118,7 +124,7 @@ python scripts/run_sim.py compile -m Controller -t verif
 
 ### 6.3 Run a single testbench (batch / console)
 ```bash
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb
 ```
 
 ### 6.4 Run with the ModelSim GUI + waveforms
@@ -126,8 +132,8 @@ A `--do-file` automatically opens the GUI and loads the wave layout. Use the
 `*_waves_tb` wrapper TB together with its `.do` script:
 ```bash
 python scripts/run_sim.py sim -m Controller \
-  -tb controller_prog_verify_lut_tb_waves_tb \
-  --do-file tb/Controller/do/waves/controller_prog_verify_lut_tb_waves.do
+  -tb controller_inf_buffer_flow_tb_waves_tb \
+  --do-file tb/Controller/do/waves/controller_inf_buffer_flow_tb_waves.do
 ```
 
 ### 6.5 Run all testbenches for a module (logs to `target/`)
@@ -157,7 +163,7 @@ Full descriptions, batch commands, and wave/GUI commands:
 
 | Module | Testbenches |
 |--------|-------------|
-| **Controller** | `controller_addr_pulse_tb`, `controller_prog_verify_lut_tb`, `controller_prog_verify_lut_10w_tb`, `parallel_interface_controller_integration_tb`, `controller_host_erase_tb`, `controller_inf_buffer_flow_tb`, `controller_host_read_reorder_tb` |
+| **Controller** | `controller_prog_erase_tb`, `parallel_interface_controller_integration_tb`, `controller_inf_buffer_flow_tb`, `controller_host_read_reorder_tb` |
 | **Input_Buffer** | `input_buffer_bit_serial_tb`, `input_buffer_reset_behavior_tb`, `input_buffer_full_overwrite_tb` |
 | **Parallel_Interface** | `parallel_interface_extract_tb` |
 
@@ -181,31 +187,32 @@ Host word / `ann_address` (32 bits): `[31:24]` data byte, `[23:8]` packed
 address, `[7:0]` reserved (must be 0). The SPI frame adds `cmd[2:0]` below it.
 
 Controller (`controller_pkg` / `ann_controller` parameters). The pulse widths,
-READ/PROG/ERASE counts, `PULSE_GAP`, `TINF`, and `MAX_PROG_RETRIES` are exposed
-as `nemo_top_wrapper` parameters and passed to `ann_controller`. `PULSE_NUM_INF`
-is also exposed, but must equal the fixed schedule size
-(`NUM_COL_POS * ACT_WIDTH`, 128 with the current architecture).
+`PULSE_NUM_READ`, `PULSE_NUM_INF`, `PULSE_GAP` and the watchdog timeouts are
+exposed as `nemo_top_wrapper` parameters and passed to `ann_controller`. The
+PROG/ERASE pulse count is not a parameter: it is the external `pulse_num[7:0]`
+input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
 
 | Parameter | Value | Meaning |
 |-----------|-------|---------|
 | `ADDR_WIDTH` | 16 | Must equal `WEIGHT_ADDR_WIDTH` |
-| `WEIGHT_WIDTH` | 4 | Weight width (`weight_read_data`, LUT depth 2^W) |
-| `TREAD/TERASE` | 2 | Pulse width (cycles) per burst |
-| `TPROG` | 5 | Program pulse width |
-| `TINF` | 10 | INF pulse width per bit-step (array settle 2 + ADC conversion 8) |
-| `PULSE_NUM_READ/PROG/ERASE` | 1 / 1 / 1 | Number of bursts per operation |
-| `PULSE_NUM_INF` | 128 | One INF pulse per bit-step in the fixed inference schedule |
-| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 16 / 8 / 136 | Bit-step, column boundary and column length (cycles) |
-| `T_INF_COMPUTE` | 2176 | `S_COMPUTE` length = 16 × 136 (NEMO CS-IMC Architecture Brief Rev. 1.0, Table 7) |
+| `WEIGHT_WIDTH` | 4 | Weight width (`weight_read_data`, expected weight in the READ payload) |
+| `TREAD` | 2 | Read pulse width (cycles) |
+| `TPROG` / `TERASE` | 5 / 2 | Program / erase pulse width (placeholders until the width is defined) |
+| `TINF` | 8 | INF pulse width per bit-step (array settle folded into the pulse) |
+| `PULSE_NUM_READ` | 1 | Number of READ bursts |
+| `PULSE_NUM_INF` | 1 | INF pulses per bit-step |
+| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 14 / 8 / 120 | Bit-step (`tree_start` at cycle 8), column boundary and column length (8 × 14 + 8) in cycles |
+| `T_INF_COMPUTE` | 1920 | `S_COMPUTE` length = 16 × 120 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, Table 7) |
 | `PULSE_GAP` | 1 | Idle cycles between bursts |
-| `MAX_PROG_RETRIES` | 3 | Re-PROG attempts before ERASE fallback |
-| `USE_WEIGHT_PULSE_LUT` | 1 | Enable LUT-driven PROG repeat count |
 | `OP_DONE_TIMEOUT` | 4096 | Max clk cycles waiting for `op_done` before aborting (`op_timeout`) |
 | `COLLECT_TIMEOUT` | 2^20 | Max clk cycles between INF pixel beats before aborting (`op_timeout`) |
 
-Status outputs: `prog_fail` (PROG gave up after erase retries) and `op_timeout`
-are sticky until the next accepted command; `read_data`/`read_done` return the
-weight sampled at the end of a READ.
+Status outputs: `op_timeout` is sticky until the next accepted command;
+`read_data`/`read_match`/`read_done` return the weight sampled at the end of a
+READ and whether it equals the expected weight from the READ payload. In
+`nemo_top_wrapper` the MISO response after a READ is
+`{match, 7'h00, addr[15:0], data[7:0], error, busy, read_valid}`, where `error`
+is `op_timeout` only.
 
 ## 9. Authors & License
 

@@ -2,7 +2,7 @@
 // nemo_top_wrapper file list (paths relative to NEMO_RTL/)
 //   vlib work
 //   vlog -sv -work work -f nemo_top_wrapper.f
-// Run vsim from NEMO_RTL/ so the default WEIGHT_PULSE_LUT_FILE path resolves.
+// Run vsim from NEMO_RTL/.
 //------------------------------------------------------------------------------
 
 // `include "../common/macros.svh" is relative to the including file

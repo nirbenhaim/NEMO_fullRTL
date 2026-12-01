@@ -1,6 +1,10 @@
 //------------------------------------------------------------------------------
-// Host READ reorder check: program 8 weights at 8 addresses, then CMD_READ in
-// permuted order. Report: target/Controller/read/controller_host_read_reorder_report.txt
+// Host READ reorder + READ-compare check (Rev 6): program 8 cells at 8
+// addresses (weight w = w PROG pulses, pulse_num = w; the mock cell steps +1
+// per PROG pulse), then CMD_READ in permuted order with the expected weight in
+// the payload -> read_data and read_match = 1; finally one READ with a wrong
+// expected weight -> read_match = 0.
+// Report: target/Controller/read/controller_host_read_reorder_report.txt
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -26,6 +30,8 @@ module controller_host_read_reorder_tb;
     logic [WEIGHT_ADDR_WIDTH-1:0] address;
     logic [CMD_WIDTH-1:0] cmd;
     logic        ann_reset, op_done, busy;
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
+    logic        read_match;
     logic [31:0] ann_address;
     logic [2:0]  pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
@@ -73,7 +79,7 @@ module controller_host_read_reorder_tb;
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
         .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data),
-        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .prog_fail(), .op_timeout(), .read_data(), .read_done(), .busy(busy)
+        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .busy(busy)
     );
 
     input_buffer u_buf (
@@ -83,8 +89,12 @@ module controller_host_read_reorder_tb;
         .data_lanes(data_lanes)
     );
 
+    // One conductance step per PROG pulse (first cycle of each pulse)
+    logic [2:0] pulses_q;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) pulses_q <= '0; else pulses_q <= pulses;
     logic in_prog_core_phase;
-    assign in_prog_core_phase = (pulses == PULSE_MODE_PROG) && (buf_reg_ctrl == CTRL_WEIGHT_READ);
+    assign in_prog_core_phase = (pulses == PULSE_MODE_PROG) && (pulses_q != PULSE_MODE_PROG);
 
     int op_done_cnt;
     always_ff @(posedge clk or negedge rst_n) begin
@@ -92,10 +102,8 @@ module controller_host_read_reorder_tb;
             op_done <= 0;
             op_done_cnt <= 0;
         end else begin
-            if (dut.state == S_PROGRAM && (dut.prog_state == PROG_SELECT || dut.prog_state == PROG_WAIT_ACK)) begin
-                op_done <= 1'b1;
-                op_done_cnt <= 0;
-            end else if (dut.state == S_ERASE && (dut.erase_state == ERASE_SELECT || dut.erase_state == ERASE_WAIT_ACK)) begin
+            if ((dut.state == S_PROGRAM || dut.state == S_ERASE) &&
+                (dut.pe_state == PE_SELECT || dut.pe_state == PE_WAIT_ACK)) begin
                 op_done <= 1'b1;
                 op_done_cnt <= 0;
             end else if (busy && pulses == PULSE_MODE_READ) begin
@@ -134,7 +142,7 @@ module controller_host_read_reorder_tb;
             automatic logic [ROW_ID_WIDTH-1:0] lr;
             automatic logic [COL_ID_WIDTH-1:0] lc;
             ann_address_decode(ann_address, lb, lsb, lr, lc);
-            ann_weight_matrix[lb][lsb][lr][lc] <= ann_address[27:24];
+            ann_weight_matrix[lb][lsb][lr][lc] <= ann_weight_matrix[lb][lsb][lr][lc] + 1'b1;
         end
     end
 
@@ -182,14 +190,14 @@ module controller_host_read_reorder_tb;
         logic [3:0]  saw_adc;
         bit          saw_read_state;
         int          to;
-        host_pkt = build_host_ann_word(8'h00, addr);
+        host_pkt = build_host_ann_word({4'h0, exp_w}, addr);
         $fdisplay(fd, "=== READ step %0d (program order index %0d) ===", step_num, prog_ix);
-        $fdisplay(fd, "// Host command line: CMD_READ  data_byte=0x%02X  ann_addr=0x%04X",
-                  8'h00, addr);
+        $fdisplay(fd, "// Host command line: CMD_READ  data_byte(expected)=0x%02X  ann_addr=0x%04X",
+                  {4'h0, exp_w}, addr);
         $fdisplay(fd, "// Host 32b packet (build_host_ann_word): 0x%08h", host_pkt);
         $fdisplay(fd, "// Expected mock memristor weight at this cell: %0d (4b)", exp_w);
 
-        pulse_host_ann(CMD_READ, 8'h00, addr);
+        pulse_host_ann(CMD_READ, {4'h0, exp_w}, addr);
         saw_word = '0;
         saw_adc  = '0;
         saw_read_state = 0;
@@ -227,13 +235,16 @@ module controller_host_read_reorder_tb;
         end else if (saw_word !== host_pkt) begin
             fail_c++;
             $fdisplay(fd, "FAIL: ann_address 0x%08h != expected packed host 0x%08h", saw_word, host_pkt);
-        end else if (saw_word !== {8'h00, addr, 8'h00}) begin
+        end else if (saw_word !== {4'h0, exp_w, addr, 8'h00}) begin
             // Independent of package helpers: {data[31:24], addr[23:8], rsvd[7:0]=0}
             fail_c++;
-            $fdisplay(fd, "FAIL: ann_address 0x%08h != {data,addr16,8'h00} 0x%08h", saw_word, {8'h00, addr, 8'h00});
+            $fdisplay(fd, "FAIL: ann_address 0x%08h != {data,addr16,8'h00} 0x%08h", saw_word, {4'h0, exp_w, addr, 8'h00});
+        end else if (dut.read_data !== exp_w || read_match !== 1'b1) begin
+            fail_c++;
+            $fdisplay(fd, "FAIL: read_data=%0d read_match=%0b (expected %0d / 1)", dut.read_data, read_match, exp_w);
         end else begin
             pass_c++;
-            $fdisplay(fd, "PASS: READ returned consistent ann_address and mock ADC data");
+            $fdisplay(fd, "PASS: READ returned consistent ann_address and mock ADC data, read_match=1");
         end
         $fdisplay(fd, "");
     endtask
@@ -278,7 +289,7 @@ module controller_host_read_reorder_tb;
         wait(rst_n);
 
         $fdisplay(fd, "//==============================================================================");
-        $fdisplay(fd, "// PHASE 1: Programmed weights (CMD_PROG via host, PROG+VERIFY in DUT)");
+        $fdisplay(fd, "// PHASE 1: Programmed weights (CMD_PROG via host, pulse_num = weight, no verify)");
         $fdisplay(fd, "//==============================================================================");
         $fdisplay(fd, "// ix | addr   | pe  | sa  | row | col | weight | host_prog_packet (hex)");
         $fdisplay(fd, "//----+--------+-----+-----+-----+-----+--------+----------------------------");
@@ -296,7 +307,8 @@ module controller_host_read_reorder_tb;
         $fdisplay(fd, "");
 
         for (int i = 0; i < N_WEIGHTS; i++) begin
-            pulse_host_ann(CMD_PROG, prog_data[i], prog_addr[i]);
+            pulse_num = PULSE_NUM_WIDTH'(prog_data[i][3:0]);
+            pulse_host_ann(CMD_PROG, 8'h00, prog_addr[i]);
             wait_idle(500_000);
         end
 
@@ -330,6 +342,22 @@ module controller_host_read_reorder_tb;
             ix = read_perm[s];
             log_one_read(s + 1, ix, prog_addr[ix], prog_data[ix][3:0]);
             wait_idle(500_000);
+        end
+
+        // READ-compare with a wrong expected weight -> read_match = 0
+        begin
+            logic [3:0] wrong;
+            wrong = prog_data[3][3:0] + 4'd1;
+            pulse_host_ann(CMD_READ, {4'h0, wrong}, prog_addr[3]);
+            @(posedge clk);
+            wait_idle(500_000);
+            if (dut.read_data === prog_data[3][3:0] && read_match === 1'b0) begin
+                pass_c++;
+                $fdisplay(fd, "PASS: READ-compare ix3 with expected %0d (cell %0d) -> read_match = 0", wrong, prog_data[3][3:0]);
+            end else begin
+                fail_c++;
+                $fdisplay(fd, "FAIL: wrong-expected READ: read_data=%0d read_match=%0b", dut.read_data, read_match);
+            end
         end
 
         $fdisplay(fd, "// Summary: PASS=%0d FAIL=%0d", pass_c, fail_c);

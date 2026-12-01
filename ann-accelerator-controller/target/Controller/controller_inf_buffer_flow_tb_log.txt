@@ -4,7 +4,7 @@ Reading pref.tcl
 
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c -do "run -all; quit" work.controller_inf_buffer_flow_tb 
-# Start time: 19:00:11 on Nov 18,2026
+# Start time: 14:13:10 on Dec 01,2026
 # ** Note: (vsim-3812) Design is being optimized...
 # ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt2/_data".
@@ -38,7 +38,7 @@ Reading pref.tcl
 # Loading work.controller_inf_buffer_flow_tb_sv_unit(fast)
 # Loading work.controller_inf_buffer_flow_tb(fast)
 # run -all
-# ** Note: $finish    : tb/Controller/tb/regular/inf/controller_inf_buffer_flow_tb.sv(428)
-#    Time: 20024 ns  Iteration: 1  Instance: /controller_inf_buffer_flow_tb
-# End time: 19:00:20 on Nov 18,2026, Elapsed time: 0:00:09
+# ** Note: $finish    : tb/Controller/tb/regular/inf/controller_inf_buffer_flow_tb.sv(431)
+#    Time: 17976 ns  Iteration: 1  Instance: /controller_inf_buffer_flow_tb
+# End time: 14:13:17 on Dec 01,2026, Elapsed time: 0:00:07
 # Errors: 0, Warnings: 3

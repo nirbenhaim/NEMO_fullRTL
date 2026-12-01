@@ -45,9 +45,7 @@ add wave -noupdate -divider {controller_pkg_pulse_params}
 add wave -noupdate -decimal $PKG/pkg_TREAD
 add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_READ
 add wave -noupdate -decimal $PKG/pkg_TPROG
-add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_PROG
 add wave -noupdate -decimal $PKG/pkg_TERASE
-add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_ERASE
 add wave -noupdate -decimal $PKG/pkg_TINF
 add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_INF
 

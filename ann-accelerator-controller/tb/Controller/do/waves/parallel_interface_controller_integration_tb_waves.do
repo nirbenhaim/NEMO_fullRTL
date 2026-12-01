@@ -20,9 +20,9 @@ add wave -noupdate -divider {Controller_flow}
 add wave -noupdate $TB/busy
 add wave -noupdate $TB/op_done
 add wave -noupdate -radix symbolic $DUT/state
-add wave -noupdate -radix symbolic $DUT/prog_state
-add wave -noupdate -radix symbolic $DUT/verify_state
-add wave -noupdate -radix symbolic $DUT/erase_state
+add wave -noupdate -radix symbolic $DUT/pe_state
+add wave -noupdate -unsigned $DUT/pe_num_reg
+add wave -noupdate -unsigned $DUT/pe_left
 
 add wave -noupdate -divider {Pulses_and_ANN_word}
 add wave -noupdate -radix binary $TB/pulses

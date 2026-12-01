@@ -12,7 +12,7 @@ python scripts/run_sim.py list
 python scripts/run_sim.py compile -m Controller -t verif
 
 # Run Controller testbench
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb
 
 # Clean all generated files
 python scripts/run_sim.py clean -a
@@ -42,18 +42,18 @@ Run a simulation/testbench.
 
 ```bash
 # Run simulation in batch mode (no GUI)
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb
 
 # Run simulation with GUI waveform viewer
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb -g
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb -g
 
 # Run simulation for specific duration
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb -d 1000ns
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb -d 1000ns
 ```
 
 **Options:**
 - `-m, --module`: Module name
-- `-tb, --testbench`: Testbench name (e.g., controller_prog_verify_lut_tb)
+- `-tb, --testbench`: Testbench name (e.g., controller_prog_erase_tb)
 - `-g, --gui`: Open GUI waveform viewer
 - `-d, --duration`: Simulation duration (e.g., 1000ns)
 
@@ -96,7 +96,7 @@ python scripts/run_sim.py list
 Generate simulation report.
 
 ```bash
-python scripts/run_sim.py report -m Controller -tb controller_prog_verify_lut_tb
+python scripts/run_sim.py report -m Controller -tb controller_prog_erase_tb
 ```
 
 **Options:**
@@ -112,11 +112,11 @@ python scripts/run_sim.py report -m Controller -tb controller_prog_verify_lut_tb
 python scripts/run_sim.py clean -a
 
 # 2. Run simulation (automatically compiles first)
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb
+python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb
 
 # 3. Check results
 ls target/Controller/
-# Should see: programming_inputs/weight_matrix.txt, prog/prog_verify_report.txt (after successful run), etc.
+# Should see: prog_erase/controller_prog_erase_report.txt (after successful run), etc.
 ```
 
 ### Compile Only (No Simulation)
@@ -133,20 +133,21 @@ python scripts/run_sim.py compile -m Controller -t verif
 
 ```bash
 # Open ModelSim GUI with waveform viewer
-python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb_waves_tb --do-file tb/Controller/do/waves/controller_prog_verify_lut_tb_waves.do
+python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb_waves_tb --do-file tb/Controller/do/waves/controller_inf_buffer_flow_tb_waves.do
 ```
 
 ## Output Files
 
 After running simulations, check the `target/` directory:
 
-- **`target/Controller/controller_addr_pulse_verify.txt`**: Address/`ann_address` checks from `controller_addr_pulse_tb`
-- **`target/Controller/prog/prog_verify_report.txt`**: PROG→VERIFY sweep report from `controller_prog_verify_lut_tb`
-- **`target/Controller/programming_inputs/weight_matrix.txt`**: Input weight matrix file (used by program/verify benches)
+- **`target/Controller/prog_erase/controller_prog_erase_report.txt`**: PROG/ERASE pulse-train checks from `controller_prog_erase_tb`
+- **`target/Controller/read/controller_host_read_reorder_report.txt`**: Program + out-of-order READ-compare report from `controller_host_read_reorder_tb`
+- **`target/Controller/inf/controller_inf_buffer_flow_tb_log.txt`**: INF collect + `S_COMPUTE` schedule trace from `controller_inf_buffer_flow_tb`
+- **`target/Controller/tb_pi_controller_integration.txt`**: PI + controller integration log from `parallel_interface_controller_integration_tb`
 
-### `weight_pulse_lut.mem` (PROG repeat count)
+### PROG/ERASE pulse count (`pulse_num`)
 
-Entries are **R** (hex, one line per weight 0..15): on first PROG, the controller plays the macro train `M = pulse_train_total(TPROG, PULSE_NUM_PROG, PULSE_GAP)` **R** times with **`PULSE_GAP` HIZ between copies** (`pulse_total = R*M + (R-1)*PULSE_GAP`). Values below 1 are treated as 1. Re-PROG after verify mismatch uses a 1-cycle train. See `target/Controller/programming_inputs/weight_pulse_lut_table.txt`.
+The number of PROG/ERASE pulses is not a parameter or a table: it comes from the external `pulse_num[7:0]` input (pad / FPGA) and is latched when the command is accepted. The controller plays **N = `pulse_num`** pulses of `TPROG` (PROG) or `TERASE` (ERASE) cycles with **`PULSE_GAP` HIZ between pulses** (`pulse_total = N*T + (N-1)*PULSE_GAP`). `pulse_num = 0` means the command is ignored (no pulse, never busy). There is no verify step; the host checks a cell with a READ whose payload carries the expected weight (`read_match`).
 
 ## Troubleshooting
 
@@ -174,8 +175,7 @@ If compilation fails:
 
 If simulation fails:
 1. Check that compilation succeeded
-2. Verify testbench name is correct
-3. Check that `programming_inputs/weight_matrix.txt` exists under `target/Controller/`
+2. Verify testbench name is correct (`python scripts/run_sim.py list`)
 
 ## File Structure
 
@@ -217,9 +217,9 @@ project/
 │       └── tb/
 └── target/
     ├── Controller/
-    │   ├── prog/
-    │   └── programming_inputs/
-    │       └── weight_matrix.txt
+    │   ├── inf/
+    │   ├── prog_erase/
+    │   └── read/
     ├── input_buffer/            # Input_Buffer sim logs (*_log.txt)
     └── parallel_interface/      # Parallel_Interface sim logs
 ```

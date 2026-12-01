@@ -7,13 +7,14 @@
 //      then INPUT_VECTOR_LEN (256) pixel beats are written to buffer entries
 //      0..255 in order (pixel k -> entry k).
 //   3) inf_start is high exactly in the cycle the 256th pixel is accepted.
-//   4) S_COMPUTE lasts T_INF_COMPUTE (2176) cycles = 16 column positions x
-//      (8 bit-steps x 16 + boundary 8).  Every cycle is compared with a
+//   4) S_COMPUTE lasts T_INF_COMPUTE (1920) cycles = 16 column positions x
+//      (8 bit-steps x 14 + boundary 8).  Every cycle is compared with a
 //      reference model of the schedule (NEMO CS-IMC Architecture Brief
 //      Rev. 1.0 Fig. 3/4, MSB first): col_sel = k held for 8 planes,
 //      buf_bit_sel = 7, 6, ..., 0 (next plane driven in the last cycle of each
-//      bit-step), pulses = INF in cycles 0..9 of a bit-step, tree_start in
-//      cycle 10, dsa_clear in the first cycle of each column, data_lanes =
+//      bit-step), pulses = INF in cycles 0..7 of a bit-step (one INF pulse of
+//      TINF = 8 cycles, Rev 6), tree_start in cycle 8, dsa_clear in the first
+//      cycle of each column, data_lanes =
 //      the selected plane of every entry, compute_done in the last cycle.
 //   5) S_RESULT for one cycle, then back to S_IDLE.
 // Two inference runs with different pixel patterns are performed.
@@ -43,6 +44,8 @@ module controller_inf_buffer_flow_tb;
     logic [WEIGHT_ADDR_WIDTH-1:0] address;
     logic [CMD_WIDTH-1:0]         cmd;
     logic        ann_reset, op_done, busy;
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
+    logic        read_match;
     logic [WORD_WIDTH-1:0]        ann_address;
     logic [2:0]                   pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
@@ -80,7 +83,7 @@ module controller_inf_buffer_flow_tb;
         .buf_bit_sel(buf_bit_sel),
         .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data),
         .inf_start(inf_start), .dsa_clear(dsa_clear), .tree_start(tree_start), .col_sel(col_sel),
-        .compute_done(compute_done), .prog_fail(), .op_timeout(), .read_data(), .read_done(),
+        .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(),
         .busy(busy)
     );
 
@@ -306,7 +309,7 @@ module controller_inf_buffer_flow_tb;
             if (in_bnd)                           e_bit_sel = ACT_WIDTH - 1;     // next column's MSB
             else if (cy == T_INF_STEP - 1)        e_bit_sel = (step == ACT_WIDTH - 1) ? ACT_WIDTH - 1 : e_plane - 1;
             else                                  e_bit_sel = e_plane;
-            e_inf  = !in_bnd && (cy < T_INF_SETTLE + T_INF_ADC);
+            e_inf  = !in_bnd && (cy < T_INF_READ);
             e_tree = !in_bnd && (cy == INF_TREE_START_CYC);
             e_dsa  = !in_bnd && (step == 0) && (cy == 0);
             e_col  = (in_bnd && bnd >= T_COL_ACT + T_COL_WB && col < NUM_COL_POS - 1) ? col + 1 : col;

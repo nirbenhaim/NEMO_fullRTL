@@ -1,6 +1,6 @@
 // Controller INF buffer-flow behavior
-// INF start beat -> S_COLLECT_DATA; 256 pixel beats -> entries 0..255; COMPUTE 2176 cycles
-// = 16 column positions x (8 bit-steps x 16 + boundary 8), planes MSB first (7..0)
+// INF start beat -> S_COLLECT_DATA; 256 pixel beats -> entries 0..255; COMPUTE 1920 cycles
+// = 16 column positions x (8 bit-steps x 14 + boundary 8), planes MSB first (7..0)
 // inf_start: cycle of the last accepted pixel; dsa_clear: first cycle of each column; compute_done: last COMPUTE cycle.
 
 
@@ -69,44 +69,40 @@ Compute phase (logged: column 0 bit-steps 0-1, column 0 boundary, last 4 cycles)
   cyc5 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc6 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc7 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc8 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc9 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc10 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc8 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc9 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc10 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
   cyc11 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
   cyc12 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc13 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc14 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc15 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc13 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc14 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc15 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc16 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc17 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc18 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc19 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc20 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc21 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc22 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc23 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc24 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc25 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc26 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
-  cyc27 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc28 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc29 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc30 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc31 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=5 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc128 col=0  bnd0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc129 col=0  bnd1 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc130 col=0  bnd2 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc131 col=0  bnd3 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc132 col=0  bnd4 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc133 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc134 col=0  bnd6 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc135 col=0  bnd7 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2172 col=15  bnd4 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2173 col=15  bnd5 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2174 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2175 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=1
+  cyc22 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc23 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc24 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc25 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc26 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc27 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=5 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc112 col=0  bnd0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc113 col=0  bnd1 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc114 col=0  bnd2 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc115 col=0  bnd3 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc116 col=0  bnd4 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc117 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc118 col=0  bnd6 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc119 col=0  bnd7 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1916 col=15  bnd4 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1917 col=15  bnd5 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1918 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1919 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=1
   after compute: state=S_RESULT buf_ctrl=3 compute_done=0 lanes=0000000000000000000000000000000000000000000000000000000000000000
-Strobe timing: inf_start@321 (x1) first_compute@322 compute_cycles=2176 compute_done@2497 (x1) dsa_clear x16 tree_start x128
+Strobe timing: inf_start@321 (x1) first_compute@322 compute_cycles=1920 compute_done@2241 (x1) dsa_clear x16 tree_start x128
 PASS: INF run 0 (256 pixels stored, 16 columns x 8 planes MSB first on data_lanes, strobe timing)
 
 ==== INF run 1: pattern  pixel[k] = 7*k + 3 ====
@@ -174,49 +170,45 @@ Compute phase (logged: column 0 bit-steps 0-1, column 0 boundary, last 4 cycles)
   cyc5 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc6 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc7 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc8 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc9 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc10 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc8 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc9 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc10 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
   cyc11 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
   cyc12 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc13 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc14 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc15 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc13 col=0 step0 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc14 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc15 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc16 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc17 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc18 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc19 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc20 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc21 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc22 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc23 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc24 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc25 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc26 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
-  cyc27 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc28 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc29 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc30 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc31 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=5 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc128 col=0  bnd0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc129 col=0  bnd1 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc130 col=0  bnd2 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc131 col=0  bnd3 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc132 col=0  bnd4 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc133 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc134 col=0  bnd6 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc135 col=0  bnd7 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2172 col=15  bnd4 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2173 col=15  bnd5 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2174 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
-  cyc2175 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=1
+  cyc22 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=1 dsa_clear=0 compute_done=0
+  cyc23 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc24 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc25 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc26 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=6 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc27 col=0 step1 state=S_COMPUTE col_sel=0 bit_sel=5 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc112 col=0  bnd0 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc113 col=0  bnd1 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc114 col=0  bnd2 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc115 col=0  bnd3 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc116 col=0  bnd4 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc117 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc118 col=0  bnd6 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc119 col=0  bnd7 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1916 col=15  bnd4 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1917 col=15  bnd5 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1918 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1919 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=000 tree_start=0 dsa_clear=0 compute_done=1
   after compute: state=S_RESULT buf_ctrl=3 compute_done=0 lanes=0000000000000000000000000000000000000000000000000000000000000000
-Strobe timing: inf_start@2821 (x1) first_compute@2822 compute_cycles=2176 compute_done@4997 (x1) dsa_clear x16 tree_start x128
+Strobe timing: inf_start@2565 (x1) first_compute@2566 compute_cycles=1920 compute_done@4485 (x1) dsa_clear x16 tree_start x128
 PASS: INF run 1 (256 pixels stored, 16 columns x 8 planes MSB first on data_lanes, strobe timing)
 
 //==============================================================================
 // TB REPORT  controller_inf_buffer_flow_tb
 // 2 INF runs: 256 pixels -> buffer entries, 16 columns x 8 planes (MSB first) on 256 data_lanes, strobe timing
 //==============================================================================
-SUMMARY: 48294 passed, 0 failed
+SUMMARY: 43174 passed, 0 failed
 RESULT: PASS

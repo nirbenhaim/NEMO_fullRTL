@@ -26,35 +26,26 @@ python scripts/run_sim.py compile -m Parallel_Interface -t verif
 
 **Run all regular Controller tests:** `python scripts/run_sim.py run_all -m Controller`
 
-### `controller_addr_pulse_tb`
+### `controller_prog_erase_tb`
 
-- **Tests:** `ann_address` packing and pulse modes for READ/PROG/ERASE/INF.
-- **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_addr_pulse_tb`
-
-### `controller_prog_verify_lut_tb`
-
-- **Tests:** Full PROG→VERIFY flow with re-PROG / ERASE branches (640-weight sweep); PROG pulse length from `programming_inputs/weight_pulse_lut.mem` (RTL default).
-- **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb`
+- **Tests:** PROG / ERASE with the external `pulse_num` count, driven directly on the controller (non-default `TPROG = 3`, `TERASE = 4`, `PULSE_GAP = 2`): pulse count, width and gap, train length `N*T + (N-1)*G`, `ann_address` packing, no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`; `pulse_num = 0` ignored; `pulse_num` latched at accept; `op_done` handshake; watchdog abort / `op_timeout`.
+- **Report:** `target/Controller/prog_erase/controller_prog_erase_report.txt`
+- **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb`
 
 ### `parallel_interface_controller_integration_tb`
 
 - **Tests:** PI + `ann_controller` + input buffer integration.
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb parallel_interface_controller_integration_tb`
 
-### `controller_host_erase_tb`
-
-- **Tests:** Host `CMD_ERASE` on one cell; pulse/trace report under `target/Controller/erase/`.
-- **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_host_erase_tb`
-
 ### `controller_inf_buffer_flow_tb`
 
-- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts.
+- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts; every cycle of the 1920-cycle `S_COMPUTE` is compared with a schedule model.
 - **Output:** `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt` (single merged log + TB report).
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb`
 
 ### `controller_host_read_reorder_tb`
 
-- **Tests:** Program 8 weights at 8 addresses via PI, then host `CMD_READ` in permuted order; mock memristor matrix + `ann_address` / `weight_read_data` checks.
+- **Tests:** Program 8 weights at 8 addresses via PI (weight `w` programmed with `pulse_num = w`), then host `CMD_READ` in permuted order with the expected weight in the payload; mock memristor matrix + `ann_address` / `weight_read_data` / `read_match = 1` checks, plus one READ with a wrong expected weight (`read_match = 0`).
 - **Report:** `target/Controller/read/controller_host_read_reorder_report.txt`
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_host_read_reorder_tb`
 

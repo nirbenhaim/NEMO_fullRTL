@@ -21,10 +21,10 @@ Examples:
     python scripts/run_sim.py compile -m Controller -t rtl
 
     # Run Controller testbench
-    python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb
+    python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb
 
     # ModelSim GUI + waves (--do-file implies GUI; path is relative to project root)
-    python scripts/run_sim.py sim -m Controller -tb controller_prog_verify_lut_tb_waves_tb --do-file tb/Controller/do/waves/controller_prog_verify_lut_tb_waves.do
+    python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb_waves_tb --do-file tb/Controller/do/waves/controller_inf_buffer_flow_tb_waves.do
 
     # Clean all generated files
     python scripts/run_sim.py clean -a
@@ -57,7 +57,7 @@ MODULES = {
         "verif_list": "tb/Controller/file_list/controller_verif_list.f",
         "rtl_dir": "rtl/Controller",
         "verif_dir": "tb/Controller",
-        "testbenches": ["controller_addr_pulse_tb", "controller_prog_verify_lut_tb", "controller_prog_verify_lut_10w_tb", "parallel_interface_controller_integration_tb", "controller_host_erase_tb", "controller_inf_buffer_flow_tb", "controller_host_read_reorder_tb"]
+        "testbenches": ["controller_prog_erase_tb", "parallel_interface_controller_integration_tb", "controller_inf_buffer_flow_tb", "controller_host_read_reorder_tb"]
     },
     "Input_Buffer": {
         "rtl_list": "rtl/Input_Buffer/input_buffer_rtl_list.f",
@@ -401,14 +401,14 @@ def main():
                            help='Module name')
     sim_parser.add_argument('-tb', '--testbench',
                            required=True,
-                           help='Testbench name (e.g., controller_prog_verify_lut_tb)')
+                           help='Testbench name (e.g., controller_prog_erase_tb)')
     sim_parser.add_argument('-g', '--gui',
                            action='store_true',
                            help='Open ModelSim GUI (vsim without -c)')
     sim_parser.add_argument('--do-file',
                            default=None,
                            metavar='PATH',
-                           help='Optional ModelSim DO/TCL script (e.g. tb/Controller/do/waves/controller_prog_verify_lut_tb_waves.do). '
+                           help='Optional ModelSim DO/TCL script (e.g. tb/Controller/do/waves/controller_inf_buffer_flow_tb_waves.do). '
                                 'Implies GUI. Path is relative to project root.')
     sim_parser.add_argument('-d', '--duration',
                            help='Simulation duration (e.g., 1000ns)')

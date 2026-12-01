@@ -7,27 +7,33 @@
 // core boundaries.
 //
 //   T1  idle state after reset
-//   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63, weight 0xA)
-//   T3  PROG via SPI at a second address (PE1 SA2  ROW5  COL7,  weight 0x3)
-//   T4  READ via SPI
-//   T5  ERASE via SPI (cell 1 cleared, cell 2 untouched)
+//   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63), pulse_num=10:
+//       exactly 10 PROG pulses of TPROG cycles, PULSE_GAP between, no READ
+//       (no verify step, Rev 6) -> cell = 0xA
+//   T3  PROG via SPI at a second address (PE1 SA2  ROW5  COL7), pulse_num=3
+//   T4  READ-compare via SPI (expected weight in the payload)
+//   T5  ERASE via SPI, pulse_num=15 (cell 1 cleared, cell 2 untouched)
+//   T5b PROG / ERASE with pulse_num=0 are ignored (no pulse, not busy)
+//   T5c pulse_num is latched at command accept (changing it later has no effect)
 //   T6  frame with non-zero reserved bits is rejected
 //   T7  HIZ frame does nothing
-//   T8  INF (Rev 5 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
+//   T8  INF (Rev 6 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
 //       MSB-first bit order): start frame + 256 pixel frames over SPI, then
-//       16 column positions x 8 bit-planes.  Checked every array-read cycle:
-//       col_sel = column k (held for 8 planes), planes in the order b7..b0,
-//       ann_input_bits = that plane of every pixel.  Also checked: number and
+//       16 column positions x 8 bit-planes, one INF pulse of TINF = 8 cycles
+//       per bit-step.  Checked every array-read cycle: col_sel = column k (held
+//       for 8 planes), planes in the order b7..b0, ann_input_bits = that plane
+//       of every pixel.  Also checked: INF pulse count and width, number and
 //       timing of start / dsa_clear / tree_result_valid / act_start, compute
-//       length 16 x 136 cycles, and all 256 outputs against an independent
+//       length 16 x 120 cycles, and all 256 outputs against an independent
 //       reference (LSB-first sum of per-SA 7-bit-clipped tree results).
 //   T9  irq once per inference, 64-word MISO readback of the 256 outputs,
 //       re-read, and the 2048-bit PISO stream
 //   T10 second INF: result_valid cleared at inf_start, new 256 outputs
 //   MISO status bits are also checked on idle / busy frames in T7 / T8.
 //   T11 SPI frame aborted after 20 bits; next frame still decoded correctly
-//   T12 stuck cell: PROG gives up after the erase retries -> prog_fail on MISO,
-//       cleared by the next successful PROG
+//   T12 host program-and-verify: PROG n pulses, READ-compare -> match bit;
+//       a stuck cell still completes PROG (no retries), the READ-compare
+//       reports the mismatch, the error bit stays 0
 //   T13 reset during an operation: synchronised release, clean restart
 //   T14 READ result returned on MISO in the frame after the READ
 //   T15 analog core never answers op_done -> watchdog abort, error bit
@@ -36,8 +42,8 @@
 //
 // Mock analog core:
 //   op_done          = 1 (core always ready)
-//   PROG pulse       : yf_cell[addr] <= ann_core_word[27:24]  (ideal programming)
-//   ERASE pulse      : yf_cell[addr] <= 0
+//   PROG pulse       : yf_cell[addr] += 1 per pulse (saturates at 15)
+//   ERASE pulse      : yf_cell[addr] -= 1 per pulse (saturates at 0)
 //   weight_read_data = yf_cell[addr of ann_core_word]
 //   Inference read   : for PE pe, ADC/tree g and column position col_sel, SA s
 //                      returns min(sum_r yf_cell[pe,s,r,g*16+col_sel] *
@@ -52,7 +58,7 @@
 //                ACT_SHIFT) for all 16 trees, act_valid high for 4 cycles
 //
 // MISO response frame (35 bits, MSB first) = {result[31:0], error, busy, valid}
-//   after a READ frame: {8'h00, addr[15:0], data[7:0], error, busy, read_valid}
+//   after a READ frame: {match, 7'h00, addr[15:0], data[7:0], error, busy, read_valid}
 // irq is a level: set by a new result, cleared by the read frame that returns it.
 //------------------------------------------------------------------------------
 
@@ -76,7 +82,8 @@ module nemo_top_wrapper_tb;
     localparam int  COLLECT_TO       = 20000;   // > one SPI frame (~390 clk)
 
     localparam int  STEPS_PER_INF    = NUM_COL_POS * ACT_WIDTH;     // 128 bit-steps
-    localparam int  READ_CYC_PER_COL = ACT_WIDTH * TINF;            // 80 INF cycles per column
+    localparam int  INF_CYC_PER_STEP = TINF * PULSE_NUM_INF;        // 8 INF cycles per bit-step
+    localparam int  READ_CYC_PER_COL = ACT_WIDTH * INF_CYC_PER_STEP; // 64 INF cycles per column
     localparam int  RESULT_WORDS     = OUTPUT_BITS / WORD_WIDTH;    // 64
 
     localparam logic [2:0] P_HIZ   = 3'b000;
@@ -92,6 +99,7 @@ module nemo_top_wrapper_tb;
     logic        sclk = 0, mosi = 0, csn = 1;
     logic        miso, irq, piso_out, dft0_buff, dft1_buff;
     logic        scan_en = 0;
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd1;   // external PROG/ERASE pulse count
 
     logic                          ann_reset;
     logic [WORD_WIDTH-1:0]         ann_core_word;
@@ -116,7 +124,7 @@ module nemo_top_wrapper_tb;
         .OP_DONE_TIMEOUT (OP_DONE_TO),
         .COLLECT_TIMEOUT (COLLECT_TO)
     ) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num),
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
@@ -146,11 +154,15 @@ module nemo_top_wrapper_tb;
     ann_addr_t a_stuck = '0;
     bit        stuck_en = 0;      // T12: this cell ignores PROG pulses
 
+    // One conductance step per pulse (counted on the pulse's first cycle)
+    logic [2:0] pulses_q = '0;
     always @(posedge clk) begin
-        if (pulses == P_PROG && !(stuck_en && core_addr == a_stuck))
-            yf_cell[core_addr] <= ann_core_word[WORD_DATA_LSB +: ANN_WEIGHT_WIDTH];
-        else if (pulses == P_ERASE)
-            yf_cell[core_addr] <= '0;
+        if (pulses == P_PROG && pulses_q != P_PROG && !(stuck_en && core_addr == a_stuck)) begin
+            if (yf_cell[core_addr] != '1) yf_cell[core_addr] <= yf_cell[core_addr] + 1'b1;
+        end else if (pulses == P_ERASE && pulses_q != P_ERASE) begin
+            if (yf_cell[core_addr] != '0) yf_cell[core_addr] <= yf_cell[core_addr] - 1'b1;
+        end
+        pulses_q <= pulses;
     end
 
     // Per-SA ADC code: min(sum_r W * bit, 127) for column 'col' of PE 'pe'
@@ -297,6 +309,11 @@ module nemo_top_wrapper_tb;
     int unsigned cyc = 0;
     int ctrl_beats = 0, host_frames = 0;
     int prog_cyc = 0, read_cyc = 0, erase_cyc = 0, inf_cyc = 0;
+    // pulse shape: count pulses (runs of one code), check widths and gaps
+    int prog_pulses = 0, erase_pulses = 0, inf_pulses = 0;
+    int pw_err = 0, gap_err = 0, inf_pw_err = 0;
+    logic [2:0] mon_q = '0;
+    int run_len = 0, hiz_len = 0;
     int dsa_clear_cnt = 0, act_start_cnt = 0, compute_done_cnt = 0, inf_start_cnt = 0;
     int unsigned t_compute_done = 0, t_act_start = 0;
     int start_cnt = 0, tv_cnt = 0;
@@ -329,6 +346,23 @@ module nemo_top_wrapper_tb;
 
     always @(posedge clk) begin
         cyc++;
+        // pulse-shape monitor: a run of one active code is one pulse
+        if (pulses !== mon_q) begin
+            if (mon_q == P_PROG  && run_len != TPROG)  pw_err++;
+            if (mon_q == P_ERASE && run_len != TERASE) pw_err++;
+            if (mon_q == P_INF   && run_len != TINF)   inf_pw_err++;
+            if ((pulses == P_PROG || pulses == P_ERASE) && mon_q == P_HIZ &&
+                dut.ctrl_busy && hiz_len != PULSE_GAP &&
+                dut.u_ann_controller.pe_left != dut.u_ann_controller.pe_num_reg) gap_err++;
+            if (pulses == P_PROG)  prog_pulses++;
+            if (pulses == P_ERASE) erase_pulses++;
+            if (pulses == P_INF)   inf_pulses++;
+            run_len = 0;
+            hiz_len = 0;
+        end
+        run_len++;
+        if (pulses == P_HIZ) hiz_len++;
+        mon_q = pulses;
         if (dut.ctrl_valid)        ctrl_beats++;
         if (dut.host_valid)        host_frames++;
         if (ann_reset)             ann_reset_seen++;
@@ -368,7 +402,7 @@ module nemo_top_wrapper_tb;
             if (pulses == P_INF) begin
                 int k, b;
                 k = inf_idx / READ_CYC_PER_COL;                          // column position
-                b = (ACT_WIDTH - 1) - (inf_idx / TINF) % ACT_WIDTH;     // MSB first
+                b = (ACT_WIDTH - 1) - (inf_idx / INF_CYC_PER_STEP) % ACT_WIDTH;   // MSB first
                 if (col_sel !== COL_SEL_WIDTH'(k)) col_err++;
                 if (bit_idx !== BIT_SEL_WIDTH'(b) || ann_input_bits !== plane_of(b)) begin
                     plane_err++;
@@ -422,7 +456,7 @@ module nemo_top_wrapper_tb;
         plane_err = 0; col_err = 0; lane_idle_err = 0;
         dsa_clear_ctx_err = 0; inf_start_ctx_err = 0; act_start_ctx_err = 0;
         start_ctx_err = 0; col_hold_err = 0; col_changes = 0; col_q = '0;
-        tv_in_col = 0;
+        tv_in_col = 0; inf_pulses = 0; inf_pw_err = 0;
     endtask
 
     // Checks common to every inference (T8, T10)
@@ -431,6 +465,8 @@ module nemo_top_wrapper_tb;
               $sformatf("%s: inf_start once, at acceptance of pixel 255", tag));
         check(inf_idx == NUM_COL_POS * READ_CYC_PER_COL,
               $sformatf("%s: %0d array-read (INF) cycles = 16 columns x 8 planes x %0d", tag, inf_idx, TINF));
+        check(inf_pulses == STEPS_PER_INF * PULSE_NUM_INF && inf_pw_err == 0,
+              $sformatf("%s: %0d INF pulses (one per bit-step), each %0d cycles wide", tag, inf_pulses, TINF));
         check(col_err == 0,      $sformatf("%s: col_sel = column k during all 8 planes of column k", tag));
         check(plane_err == 0,    $sformatf("%s: planes MSB first (b7..b0) per column, lanes = that bit of every pixel", tag));
         check(col_hold_err == 0 && col_changes == NUM_COL_POS,
@@ -442,15 +478,15 @@ module nemo_top_wrapper_tb;
               $sformatf("%s: start %0d times (one per bit-step), each at bit-step cycle %0d", tag, start_cnt,
                         INF_TREE_START_CYC));
         check(t_first_start - t_first_inf == INF_TREE_START_CYC,
-              $sformatf("%s: first start %0d cycles after the first plane (settle %0d + ADC %0d)", tag,
-                        t_first_start - t_first_inf, T_INF_SETTLE, T_INF_ADC));
+              $sformatf("%s: first start %0d cycles after the first plane (= INF pulse width %0d)", tag,
+                        t_first_start - t_first_inf, TINF));
         check(tv_cnt == STEPS_PER_INF, $sformatf("%s: %0d tree results", tag, tv_cnt));
         check(act_start_cnt == NUM_COL_POS && act_start_ctx_err == 0,
               $sformatf("%s: act_start %0d times, each 1 cycle after the 8th tree result of its column", tag,
                         act_start_cnt));
         check(compute_done_cnt == 1, $sformatf("%s: compute_done once", tag));
         check(t_compute_done - t_first_inf == T_INF_COMPUTE - 1,
-              $sformatf("%s: compute phase %0d cycles (brief Table 7: 16 x %0d = %0d)", tag,
+              $sformatf("%s: compute phase %0d cycles (16 x %0d = %0d)", tag,
                         t_compute_done - t_first_inf + 1, T_INF_COLUMN, T_INF_COMPUTE));
         check(dut.result_reg === exp_out,
               $sformatf("%s: output buffer = independent reference for all %0d outputs", tag, NUM_OUTPUTS));
@@ -557,7 +593,9 @@ module nemo_top_wrapper_tb;
     // Stimulus
     //--------------------------------------------------------------------------
     ann_addr_t a1, a2, a3, a_inf;
-    int beats0, frames0, p0, r0, e0, i0, ops0;
+    int beats0, frames0, p0, r0, e0, i0, ops0, pp0, ep0;
+    int busy_seen = 0;
+    always @(posedge clk) if (dut.ctrl_busy) busy_seen++;
 
     initial begin
         $display("==============================================================");
@@ -587,59 +625,104 @@ module nemo_top_wrapper_tb;
         check(dsa_clear === 0 && start === 0 && act_start === 0, "datapath strobes low");
 
         //---------------------------------------------------------------- T2
-        $display("\n[T2] PROG over SPI: PE3 SA15 ROW15 COL63, weight 0xA (addr 0x%04h)", a1);
+        $display("\n[T2] PROG over SPI: PE3 SA15 ROW15 COL63, pulse_num = 10 (addr 0x%04h)", a1);
         beats0 = ctrl_beats; frames0 = host_frames; p0 = prog_cyc; r0 = read_cyc;
-        exp_addr = a1; exp_payload = 8'h0A; watch_prog = 1;
+        pp0 = prog_pulses; pw_err = 0; gap_err = 0;
+        exp_addr = a1; exp_payload = 8'h00; watch_prog = 1;
         prog_word_err = 0; prog_sel_err = 0;
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h0A, a1), CMD_PROG);
+        pulse_num = 8'd10;
+        spi_send(build_host_ann_word(8'h00, a1), CMD_PROG);
         wait_op_done("PROG #1", ops0);
         watch_prog = 0;
         check(host_frames - frames0 == 1, "exactly one host frame received");
         check(ctrl_beats  - beats0  == 1, "exactly one controller beat (no repeats)");
-        check(prog_cyc - p0 > 0,          $sformatf("PROG pulses applied (%0d cycles)", prog_cyc - p0));
-        check(read_cyc - r0 > 0,          $sformatf("VERIFY read pulses applied (%0d cycles)", read_cyc - r0));
-        check(prog_word_err == 0,         "ann_core_word = {0x0A, addr, 0x00} during PROG");
+        check(prog_pulses - pp0 == 10,    $sformatf("%0d PROG pulses (pulse_num = 10)", prog_pulses - pp0));
+        check(prog_cyc - p0 == 10 * TPROG && pw_err == 0,
+              $sformatf("each PROG pulse %0d cycles (%0d PROG cycles)", TPROG, prog_cyc - p0));
+        check(gap_err == 0,               $sformatf("%0d HIZ cycle(s) between PROG pulses", PULSE_GAP));
+        check(read_cyc == r0,             "no READ pulses: PROG has no verify step");
+        check(prog_word_err == 0,         "ann_core_word = {payload, addr, 0x00} during PROG");
         check(prog_sel_err == 0,          "pe_sel = 3 and row_sel = 15 during PROG");
         check(yf_cell[a1] == 4'hA,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0xA)", a1, yf_cell[a1]));
 
         //---------------------------------------------------------------- T3
-        $display("\n[T3] PROG over SPI: PE1 SA2 ROW5 COL7, weight 0x3 (addr 0x%04h)", a2);
-        beats0 = ctrl_beats;
-        exp_addr = a2; exp_payload = 8'h03; watch_prog = 1;
+        $display("\n[T3] PROG over SPI: PE1 SA2 ROW5 COL7, pulse_num = 3 (addr 0x%04h)", a2);
+        beats0 = ctrl_beats; pp0 = prog_pulses;
+        exp_addr = a2; exp_payload = 8'h00; watch_prog = 1;
         prog_word_err = 0; prog_sel_err = 0;
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h03, a2), CMD_PROG);
+        pulse_num = 8'd3;
+        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
         wait_op_done("PROG #2", ops0);
         watch_prog = 0;
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
-        check(prog_word_err == 0,         "ann_core_word = {0x03, addr, 0x00} during PROG");
+        check(prog_pulses - pp0 == 3,     $sformatf("%0d PROG pulses (pulse_num = 3)", prog_pulses - pp0));
+        check(prog_word_err == 0,         "ann_core_word = {payload, addr, 0x00} during PROG");
         check(prog_sel_err == 0,          "pe_sel = 1 and row_sel = 5 during PROG");
         check(yf_cell[a2] == 4'h3,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0x3)", a2, yf_cell[a2]));
         check(yf_cell[a1] == 4'hA,           "first cell unchanged");
 
         //---------------------------------------------------------------- T4
-        $display("\n[T4] READ over SPI at addr 0x%04h", a1);
+        $display("\n[T4] READ-compare over SPI at addr 0x%04h, expected 0xA", a1);
         beats0 = ctrl_beats; r0 = read_cyc;
         ops0 = ops_done;
         last_read_addr = '1; last_read_data = '0;
-        spi_send(build_host_ann_word(8'h00, a1), CMD_READ);
+        spi_send(build_host_ann_word(8'h0A, a1), CMD_READ);
         wait_op_done("READ", ops0);
         check(last_read_addr === a1, $sformatf("READ addressed 0x%04h on the core bus", last_read_addr));
         check(last_read_data === 4'hA, $sformatf("mock ADC returned 0x%0h for that cell (expected 0xA)", last_read_data));
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
-        check(read_cyc - r0 > 0,          $sformatf("READ pulses applied (%0d cycles)", read_cyc - r0));
+        check(read_cyc - r0 == TREAD * PULSE_NUM_READ,
+              $sformatf("READ pulses applied (%0d cycles)", read_cyc - r0));
+        check(dut.ctrl_read_match === 1'b1, "read_match = 1 (cell 0xA = expected 0xA)");
 
         //---------------------------------------------------------------- T5
-        $display("\n[T5] ERASE over SPI at addr 0x%04h", a1);
-        beats0 = ctrl_beats; e0 = erase_cyc;
+        $display("\n[T5] ERASE over SPI at addr 0x%04h, pulse_num = 15", a1);
+        beats0 = ctrl_beats; e0 = erase_cyc; ep0 = erase_pulses; pw_err = 0; gap_err = 0;
         ops0 = ops_done;
+        pulse_num = 8'd15;
         spi_send(build_host_ann_word(8'h00, a1), CMD_ERASE);
         wait_op_done("ERASE", ops0);
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
-        check(erase_cyc - e0 > 0,         $sformatf("ERASE pulses applied (%0d cycles)", erase_cyc - e0));
+        check(erase_pulses - ep0 == 15,   $sformatf("%0d ERASE pulses (pulse_num = 15)", erase_pulses - ep0));
+        check(erase_cyc - e0 == 15 * TERASE && pw_err == 0 && gap_err == 0,
+              $sformatf("each ERASE pulse %0d cycles, %0d-cycle gaps", TERASE, PULSE_GAP));
         check(yf_cell[a1] == 4'h0,           "erased cell = 0");
         check(yf_cell[a2] == 4'h3,           "other cell untouched (0x3)");
+
+        //---------------------------------------------------------------- T5b
+        $display("\n[T5b] PROG / ERASE with pulse_num = 0 are ignored");
+        beats0 = ctrl_beats; ops0 = ops_done; p0 = prog_cyc; e0 = erase_cyc; busy_seen = 0;
+        pulse_num = 8'd0;
+        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        idle_cycles(100);
+        check(ctrl_beats - beats0 == 2,   "both frames reached the controller");
+        check(ops_done == ops0 && busy_seen == 0, "controller never left idle");
+        check(prog_cyc == p0 && erase_cyc == e0, "no PROG / ERASE pulses");
+        check(yf_cell[a2] == 4'h3,        "cell unchanged (0x3)");
+
+        //---------------------------------------------------------------- T5c
+        $display("\n[T5c] pulse_num is latched when the PROG is accepted");
+        ops0 = ops_done; pp0 = prog_pulses;
+        pulse_num = 8'd2;
+        fork
+            spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+            begin
+                wait (dut.ctrl_busy === 1'b1);
+                pulse_num = 8'd9;            // changed after accept: must not matter
+            end
+        join
+        wait_op_done("PROG with pulse_num changed while busy", ops0);
+        check(prog_pulses - pp0 == 2,     $sformatf("%0d PROG pulses (latched value 2)", prog_pulses - pp0));
+        check(yf_cell[a2] == 4'h5,        $sformatf("cell = 0x%0h (expected 0x5)", yf_cell[a2]));
+        // restore cell 2 to 0x3 for the later tests
+        ops0 = ops_done;
+        pulse_num = 8'd2;
+        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        wait_op_done("ERASE 2 pulses", ops0);
+        check(yf_cell[a2] == 4'h3,        "2 ERASE pulses: cell back to 0x3");
 
         //---------------------------------------------------------------- T6
         $display("\n[T6] PROG frame with reserved bits != 0 is rejected");
@@ -754,7 +837,8 @@ module nemo_top_wrapper_tb;
         idle_cycles(100);
         check(host_frames == frames0 && ctrl_beats == beats0, "aborted frame produced no beat");
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h06, a3), CMD_PROG);
+        pulse_num = 8'd6;
+        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
         wait_op_done("PROG after abort", ops0);
         check(host_frames - frames0 == 1 && ctrl_beats - beats0 == 1,
               "next frame received as exactly one beat (bit counter realigned)");
@@ -762,30 +846,54 @@ module nemo_top_wrapper_tb;
         check(yf_cell[a2] == 4'h3, "cell named in the aborted ERASE frame untouched");
 
         //---------------------------------------------------------------- T12
-        $display("\n[T12] Stuck cell: PROG gives up -> prog_fail reported on MISO");
+        $display("\n[T12] Host program-and-verify: PROG n pulses, READ-compare (match bit)");
+        // cell 2 holds 0x3; 6 more pulses -> 0x9, verified by READ-compare
+        ops0 = ops_done; r0 = read_cyc;
+        pulse_num = 8'd6;
+        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+        wait_op_done("PROG 6 pulses", ops0);
+        check(read_cyc == r0, "PROG did not read the cell (no verify step)");
+        ops0 = ops_done;
+        spi_send(build_host_ann_word(8'h09, a2), CMD_READ);             // expected 0x9
+        wait_op_done("READ-compare, expected 0x9", ops0);
+        spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
+        check(miso_rx === {1'b1, 7'h00, a2, 8'h09, 3'b001},
+              $sformatf("response: match=%0b data=0x%02h (expected match=1 / 0x09)", miso_rx[34], miso_rx[10:3]));
+        ops0 = ops_done;
+        spi_send(build_host_ann_word(8'h0B, a2), CMD_READ);             // expected 0xB: wrong
+        wait_op_done("READ-compare, expected 0xB", ops0);
+        spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
+        check(miso_rx === {1'b0, 7'h00, a2, 8'h09, 3'b001},
+              $sformatf("response: match=%0b data=0x%02h (expected match=0 / 0x09)", miso_rx[34], miso_rx[10:3]));
+        ops0 = ops_done;
+        spi_send(build_host_ann_word(8'hF9, a2), CMD_READ);             // high nibble ignored
+        wait_op_done("READ-compare, payload 0xF9", ops0);
+        spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
+        check(miso_rx[34] === 1'b1, "compare uses payload[3:0] only (0xF9 matches 0x9)");
+        // stuck cell: PROG completes normally (no retries / no erase); the
+        // READ-compare reports the mismatch, the error bit stays 0
         a_stuck = pack_ann_addr(2'd2, 4'd7, 4'd12, 6'd5);
         stuck_en = 1;
-        ops0 = ops_done; e0 = erase_cyc; p0 = prog_cyc;
-        spi_send(build_host_ann_word(8'h07, a_stuck), CMD_PROG);
-        wait_op_done("PROG on stuck cell (must terminate)", ops0);
-        check(erase_cyc - e0 > 0, $sformatf("ERASE recovery attempted (%0d erase cycles, %0d prog cycles)",
-                                             erase_cyc - e0, prog_cyc - p0));
-        check(dut.ctrl_prog_fail === 1'b1, "controller prog_fail set");
-        spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
-        check(miso_rx[2] === 1'b1, $sformatf("MISO status bit2 (prog_fail) = %0b", miso_rx[2]));
-        stuck_en = 0;
+        ops0 = ops_done; e0 = erase_cyc; pp0 = prog_pulses;
+        pulse_num = 8'd7;
+        spi_send(build_host_ann_word(8'h00, a_stuck), CMD_PROG);
+        wait_op_done("PROG on stuck cell", ops0);
+        check(prog_pulses - pp0 == 7 && erase_cyc == e0, "stuck cell: 7 PROG pulses, no ERASE, no retry");
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h09, a2), CMD_PROG);
-        wait_op_done("good PROG after failure", ops0);
-        check(dut.ctrl_prog_fail === 1'b0 && yf_cell[a2] == 4'h9, "next good PROG clears prog_fail");
+        spi_send(build_host_ann_word(8'h07, a_stuck), CMD_READ);
+        wait_op_done("READ-compare on stuck cell", ops0);
         spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
-        check(miso_rx[2] === 1'b0, "MISO prog_fail bit cleared");
+        check(miso_rx[34] === 1'b0 && miso_rx[10:3] === 8'h00 && miso_rx[2] === 1'b0,
+              $sformatf("stuck cell: match=%0b data=0x%02h error=%0b (expected 0 / 0x00 / 0)",
+                        miso_rx[34], miso_rx[10:3], miso_rx[2]));
+        stuck_en = 0;
 
         //---------------------------------------------------------------- T13
         $display("\n[T13] Reset asserted in the middle of a PROG");
         ops0 = ops_done;
+        pulse_num = 8'd6;
         fork
-            spi_send(build_host_ann_word(8'h0C, a3), CMD_PROG);
+            spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
             begin
                 wait (dut.ctrl_busy === 1'b1);
                 idle_cycles(3);
@@ -804,20 +912,26 @@ module nemo_top_wrapper_tb;
         check(!dut.ctrl_busy && pulses === P_HIZ && irq === 1'b0, "after reset: controller idle, irq low");
         spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
         check(miso_rx === 35'h0, "after reset: MISO result/status cleared");
+        // the interrupted PROG may have applied some pulses: erase fully, then program 12
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h0C, a3), CMD_PROG);
+        pulse_num = 8'd15;
+        spi_send(build_host_ann_word(8'h00, a3), CMD_ERASE);
+        wait_op_done("ERASE after reset", ops0);
+        ops0 = ops_done;
+        pulse_num = 8'd12;
+        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
         wait_op_done("PROG after reset", ops0);
-        check(yf_cell[a3] == 4'hC, "PROG after reset works (cell = 0xC)");
+        check(yf_cell[a3] == 4'hC, "ERASE + PROG(12) after reset works (cell = 0xC)");
 
         //---------------------------------------------------------------- T14
         $display("\n[T14] READ result returned on MISO (cell 0x%04h holds 0xC)", a3);
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_READ);
+        spi_send(build_host_ann_word(8'h0C, a3), CMD_READ);
         wait_op_done("READ", ops0);
         spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);       // collect the READ result
-        check(miso_rx === {8'h00, a3, 8'h0C, 3'b001},
-              $sformatf("READ response: addr=0x%04h data=0x%02h status=%03b (expected 0x%04h / 0x0C / 001)",
-                        miso_rx[26:11], miso_rx[10:3], miso_rx[2:0], a3));
+        check(miso_rx === {1'b1, 7'h00, a3, 8'h0C, 3'b001},
+              $sformatf("READ response: match=%0b addr=0x%04h data=0x%02h status=%03b (expected 1 / 0x%04h / 0x0C / 001)",
+                        miso_rx[34], miso_rx[26:11], miso_rx[10:3], miso_rx[2:0], a3));
         spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
         check(miso_rx === 35'h0, "following frame returns the inference result again (none since reset)");
         ops0 = ops_done;
@@ -832,17 +946,18 @@ module nemo_top_wrapper_tb;
         $display("\n[T15] Analog core never answers op_done -> watchdog after %0d cycles", OP_DONE_TO);
         op_done_en = 0;
         ops0 = ops_done; p0 = prog_cyc;
-        spi_send(build_host_ann_word(8'h05, a3), CMD_PROG);
+        pulse_num = 8'd1;
+        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
         wait_op_done("PROG without op_done (must terminate)", ops0);
         check(dut.ctrl_op_timeout === 1'b1, "controller op_timeout set");
-        check(prog_cyc == p0, "no PROG pulses applied (stuck before PROG_WRITE)");
+        check(prog_cyc == p0, "no PROG pulses applied (stuck before PE_PULSE)");
         spi_send(build_host_ann_word(8'h00, '0), CMD_HIZ);
         check(miso_rx[2:1] === 2'b10, $sformatf("MISO error=1 busy=0 (got %02b)", miso_rx[2:1]));
         op_done_en = 1;
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h05, a3), CMD_PROG);
+        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
         wait_op_done("PROG after op_done restored", ops0);
-        check(!dut.ctrl_op_timeout && yf_cell[a3] == 4'h5, "next PROG works and clears the error");
+        check(!dut.ctrl_op_timeout && yf_cell[a3] == 4'hD, "next PROG (1 pulse) works and clears the error (0xC -> 0xD)");
 
         //---------------------------------------------------------------- T16
         $display("\n[T16] Host stops after 10 pixels -> watchdog after %0d idle cycles", COLLECT_TO);

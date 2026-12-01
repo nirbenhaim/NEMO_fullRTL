@@ -9,37 +9,20 @@ This file gives a short description of each generated artifact under `target/`: 
 - `tb_pi_controller_integration.txt`  
   Parallel-interface to controller integration report. It verifies host payload decode (`cmd/data/address`) and that downstream controller behavior matches decoded traffic.
 
-- `programming_inputs/weight_matrix.txt`  
-  Input stimulus matrix used by programming benches. Testbenches consume these quantized values and compare programmed ANN-cell contents against the expected matrix entries.
+## `target/Controller/prog_erase`
 
-- `programming_inputs/weight_pulse_lut.mem`  
-  LUT memory file mapping weight-related pulse behavior. LUT-enabled benches load this file to drive pulse-length selection in program/verify runs.
-
-- `programming_inputs/weight_pulse_lut_table.txt`  
-  Human-readable LUT table companion for `weight_pulse_lut.mem`. It documents expected pulse mapping entries used by LUT-based verification.
-
-- `controller_addr_pulse_verify.txt`  
-  Directed address/pulse verification report from `controller_addr_pulse_tb`. It checks packed `ann_address` fields and pulse mode selection for each command case (PROG/READ/ERASE/INF).
-
-## `target/Controller/prog`
-
-- `prog_verify_report.txt`  
-  Main PROG->VERIFY behavior report from `controller_prog_verify_lut_tb`. PROG_WRITE length follows `programming_inputs/weight_pulse_lut.mem`. It exercises equal/under/over verify outcomes and logs retry/reprogram/erase progression with timestamps. A non-LUT (fixed `PULSE_TOTAL_PROG`) snapshot of the old flow lives under `backup/controller_prog_verify_fixed_pulse/`.
-
-## `target/Controller/erase`
-
-- `controller_host_erase_report.txt`  
-  Host-directed erase report from `controller_host_erase_tb`. It proves single-cell erase behavior while preserving an untouched programmed cell, with cycle-by-cycle pulse/state traces.
+- `controller_prog_erase_report.txt`  
+  PROG/ERASE report from `controller_prog_erase_tb`. It drives the controller directly with the external `pulse_num` count (non-default `TPROG`/`TERASE`/`PULSE_GAP`) and checks pulse count, width, gap and train length, `ann_address`, the `pe_state` sub-FSM sequence, `pulse_num = 0` (command ignored), latching at accept, the `op_done` handshake and the watchdog / `op_timeout` path. Ends with a pass/fail summary.
 
 ## `target/Controller/read`
 
 - `controller_host_read_reorder_report.txt`  
-  From `controller_host_read_reorder_tb`: programmed weights and addresses, then out-of-order host `CMD_READ` transactions with expected packet, `ann_address` (binary field breakdown in the log), and mock memristor read data per step.
+  From `controller_host_read_reorder_tb`: programmed weights and addresses (weight `w` programmed with `pulse_num = w`), then out-of-order host `CMD_READ` transactions carrying the expected weight, with expected packet, `ann_address` (binary field breakdown in the log), mock memristor read data and `read_match` per step, plus one READ with a wrong expected weight (`read_match = 0`).
 
 ## `target/Controller/inf`
 
 - `controller_inf_buffer_flow_tb_log.txt`  
-  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts. Ends with a TB summary block.
+  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1920-cycle `S_COMPUTE` is compared cycle by cycle with a schedule model. Ends with a TB summary block.
 
 ## `target/input_buffer`
 

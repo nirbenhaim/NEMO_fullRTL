@@ -101,6 +101,25 @@
 //  [36] The previous result is invalidated by the controller's inf_start
 //       (last pixel accepted) instead of dsa_clear (now per column).
 //
+//  CHANGES Rev 6 – controller simplification  (Nir, 2026-12-01)
+//  ─────────────────────────────────────────────────────────────
+//  [37] INF: one INF pulse per bit-step (PULSE_NUM_INF = 1) of TINF = 8
+//       cycles; the array settle is folded into the pulse.  The tree samples
+//       at cycle 8, a bit-step is 14 cycles, one inference 1920 cycles.
+//  [38] PROG / ERASE: the pulse count comes from the new external input
+//       pulse_num[7:0] (pad / FPGA), latched when the command is accepted.
+//       pulse_num = 0 -> the command is ignored (no pulse).  The weight->pulse
+//       LUT (WEIGHT_PULSE_LUT_FILE), PULSE_NUM_PROG / PULSE_NUM_ERASE and
+//       MAX_PROG_RETRIES are removed.  PROG has no verify step: PROG and
+//       ERASE run the same sequence and differ only in pulse code and width
+//       (TPROG / TERASE, placeholders until the width is defined).
+//  [39] Verification = READ-compare of one cell: the READ payload carries the
+//       expected weight (host_data[27:24]); the response frame returns a
+//       match bit next to the read data (see MISO section).  prog_fail is
+//       removed, MISO status bit [2] = op_timeout only.
+//  [40] clk is supplied from an external source (pad / FPGA); no clock is
+//       generated on chip.
+//
 //  ARCHITECTURE (from Drawing_16x64_SA diagram – ground truth)
 //  ─────────────────────────────────────────────────────────────
 //   1 Core  =  4 PEs
@@ -120,44 +139,47 @@
 //
 //  HOST COMMAND SEQUENCES (one SPI frame per line)
 //  ───────────────────────────────────────────────
-//   PROG  : {weight, addr, PROG}            → program + verify one weight
-//   ERASE : {x,      addr, ERASE}           → erase one weight
-//   READ  : {x,      addr, READ}            → read pulse train at addr
+//   PROG  : {x,      addr, PROG}            → pulse_num PROG pulses at addr
+//   ERASE : {x,      addr, ERASE}           → pulse_num ERASE pulses at addr
+//           (pulse_num = external pad bus, latched with the command)
+//   READ  : {expected, addr, READ}          → read one cell, compare with
+//           expected[3:0]; result + match in the next frame's response
 //   INF   : {x, addr, INF} then 256 frames {pixel_k, x, non-HIZ cmd}
 //           (k = 0..255, pixel k → SA k/16, row k%16) → 16 column positions
-//           x 8 bit-planes (MSB first) = 2176 compute cycles → 256 results
+//           x 8 bit-planes (MSB first) = 1920 compute cycles → 256 results
 //
 // =============================================================================
 
 `timescale 1ns/1ps
 
 module nemo_top_wrapper #(
-    parameter string WEIGHT_PULSE_LUT_FILE =
-        "ann-accelerator-controller/target/Controller/programming_inputs/weight_pulse_lut.mem",
     // Controller watchdogs in clk cycles (FIX #24)
     parameter int OP_DONE_TIMEOUT = controller_pkg::DEFAULT_OP_DONE_TIMEOUT,  // analog op_done wait
     parameter int COLLECT_TIMEOUT = controller_pkg::DEFAULT_COLLECT_TIMEOUT,  // gap between pixel frames
-    // Pulse generation parameters (defaults from controller_pkg)
+    // Pulse widths in clk cycles (defaults from controller_pkg)
     parameter int TREAD = controller_pkg::TREAD,
-    parameter int TPROG = controller_pkg::TPROG,
-    parameter int TERASE = controller_pkg::TERASE,
-    parameter int TINF = controller_pkg::TINF,
+    parameter int TPROG = controller_pkg::TPROG,       // placeholder (FIX #38)
+    parameter int TERASE = controller_pkg::TERASE,     // placeholder (FIX #38)
+    parameter int TINF = controller_pkg::TINF,         // 8 (FIX #37)
     parameter int PULSE_GAP = controller_pkg::PULSE_GAP,
     parameter int PULSE_NUM_READ = controller_pkg::PULSE_NUM_READ,
-    parameter int PULSE_NUM_PROG = controller_pkg::PULSE_NUM_PROG,
-    parameter int PULSE_NUM_ERASE = controller_pkg::PULSE_NUM_ERASE,
-    // Inference pulse count is fixed by the column x bit-plane schedule.
-    parameter int PULSE_NUM_INF = controller_pkg::PULSE_NUM_INF,
-    parameter int MAX_PROG_RETRIES = controller_pkg::MAX_PROG_RETRIES
-    // (ADC_DELAY removed in Rev 5: the ADC conversion time is the controller's
-    //  T_INF_SETTLE + T_INF_ADC per bit-step, see controller_pkg)
+    // INF pulses per bit-step (FIX #37).  PROG/ERASE counts come from pulse_num.
+    parameter int PULSE_NUM_INF = controller_pkg::PULSE_NUM_INF
 ) (
 
     // -------------------------------------------------------------------------
     //  PAD: Clock & Reset
     // -------------------------------------------------------------------------
-    input  logic        clk,            // system clock (10 MHz / 100 ns in the datapath flow)
+    input  logic        clk,            // system clock from an external source (pad / FPGA), FIX #40
+                                        //   10 MHz / 100 ns in the datapath flow
     input  logic        rst_n,          // active-low async chip reset  (pad 34)
+
+    // -------------------------------------------------------------------------
+    //  PAD: PROG / ERASE pulse count  (external source: pads / FPGA), FIX #38
+    //  Sampled when a PROG / ERASE command is accepted (keep it stable from
+    //  the end of the SPI frame until busy = 1).  0 = command ignored.
+    // -------------------------------------------------------------------------
+    input  logic [controller_pkg::PULSE_NUM_WIDTH-1:0] pulse_num,
 
     // -------------------------------------------------------------------------
     //  PAD: SPI host interface  (pads 30-33)
@@ -311,10 +333,10 @@ module nemo_top_wrapper #(
     logic        ctrl_tree_start;                  // ADC codes valid, once per bit-step
     logic [COL_SEL_W-1:0] ctrl_col_sel;            // column-mux select
     logic        ctrl_compute_done;
-    logic        ctrl_prog_fail;
     logic        ctrl_op_timeout;
-    logic        ctrl_error;                       // prog_fail | op_timeout
+    logic        ctrl_error;                       // op_timeout (FIX #39)
     logic [WEIGHT_WIDTH-1:0] ctrl_read_data;
+    logic        ctrl_read_match;                  // read data == expected weight (FIX #39)
     logic        ctrl_read_done;
 
     // READ result for the host (FIX #23)
@@ -488,8 +510,6 @@ module nemo_top_wrapper #(
     ann_controller #(
         .ADDR_WIDTH           (ADDR_WIDTH),
         .WEIGHT_WIDTH         (WEIGHT_WIDTH),
-        .USE_WEIGHT_PULSE_LUT (1'b1),
-        .WEIGHT_PULSE_LUT_FILE(WEIGHT_PULSE_LUT_FILE),
         .OP_DONE_TIMEOUT      (OP_DONE_TIMEOUT),
         .COLLECT_TIMEOUT      (COLLECT_TIMEOUT),
         .TREAD                (TREAD),
@@ -498,10 +518,7 @@ module nemo_top_wrapper #(
         .TINF                 (TINF),
         .PULSE_GAP            (PULSE_GAP),
         .PULSE_NUM_READ       (PULSE_NUM_READ),
-        .PULSE_NUM_PROG       (PULSE_NUM_PROG),
-        .PULSE_NUM_ERASE      (PULSE_NUM_ERASE),
-        .PULSE_NUM_INF        (PULSE_NUM_INF),
-        .MAX_PROG_RETRIES     (MAX_PROG_RETRIES)
+        .PULSE_NUM_INF        (PULSE_NUM_INF)
     ) u_ann_controller (
         .clk              (clk),
         .rst_n            (rst_n_clk),
@@ -510,6 +527,8 @@ module nemo_top_wrapper #(
         .data             (pi_data_out),
         .address          (pi_addr_out),
         .cmd              (pi_cmd_out),
+        // External PROG/ERASE pulse count (FIX #38)
+        .pulse_num        (pulse_num),
         // Analog core
         .op_done          (op_done),
         .weight_read_data (weight_read_data),
@@ -531,10 +550,10 @@ module nemo_top_wrapper #(
         .col_sel          (ctrl_col_sel),
         .compute_done     (ctrl_compute_done),
         // Error status
-        .prog_fail        (ctrl_prog_fail),
         .op_timeout       (ctrl_op_timeout),
         // READ result
         .read_data        (ctrl_read_data),
+        .read_match       (ctrl_read_match),
         .read_done        (ctrl_read_done),
         // Status
         .busy             (ctrl_busy)
@@ -561,9 +580,10 @@ module nemo_top_wrapper #(
     // pe_sel: PE field of the packed core address
     assign pe_sel = ann_arch_pkg::get_pe_id(core_addr);
 
-    // start (FIX #32): adder-tree sample strobe = controller tree_start, i.e.
-    // T_INF_SETTLE + T_INF_ADC cycles after each plane is driven, when the
-    // conversion of that plane has finished.  One pulse per bit-step.
+    // start (FIX #32/#37): adder-tree sample strobe = controller tree_start,
+    // the first cycle after the INF pulse (TINF = 8 cycles after each plane
+    // is driven), when the conversion of that plane has finished.  One pulse
+    // per bit-step.
     assign start = ctrl_tree_start;
 
     // act_start (FIX #26/#33): one cycle after the 8th tree_result_valid of a
@@ -656,12 +676,13 @@ module nemo_top_wrapper #(
     //            j = payload[5:0] (host_data[29:24]) of the PRECEDING HIZ
     //            frame (0 after reset / after any other command).  Reading all
     //            64 words: HIZ(j=0), HIZ(j=1)->word0, ..., HIZ(j=0)->word63.
-    //     [2]    error       prog_fail | op_timeout of the last command (FIX #22)
+    //     [2]    error       op_timeout of the last command (FIX #22/#39)
     //     [1]    busy        controller busy when the frame started
     //     [0]    valid       result_valid: set when all 16 columns are stored,
     //                        cleared by inf_start (FIX #36)
-    //  Response to the frame AFTER a valid READ frame (FIX #23):
-    //     [34:27] 8'h00
+    //  Response to the frame AFTER a valid READ frame (FIX #23/#39):
+    //     [34]    match = read data == expected weight (READ payload [27:24])
+    //     [33:27] 7'h00
     //     [26:11] address of the READ  {PE, SA, ROW, COL}
     //     [10:3]  read data (weight, zero-extended to 8 bits)
     //     [2:1]   error, busy        (as above)
@@ -724,7 +745,7 @@ module nemo_top_wrapper #(
 
             if (csn_s1) begin                  // bus idle → safe to update
                 if (rsp_is_read) begin
-                    miso_word <= {8'h00, read_addr_reg, 8'(ctrl_read_data),
+                    miso_word <= {ctrl_read_match, 7'h00, read_addr_reg, 8'(ctrl_read_data),
                                   ctrl_error, ctrl_busy, read_valid};
                     word_irq  <= 1'b0;         // this frame does not carry the result
                 end else begin
@@ -749,7 +770,7 @@ module nemo_top_wrapper #(
     end
 
     assign irq        = irq_flag;
-    assign ctrl_error = ctrl_prog_fail | ctrl_op_timeout;
+    assign ctrl_error = ctrl_op_timeout;
 
     // --- sclk domain: bit index, advanced on each falling edge of sclk ---
     assign miso_idx_rst = csn | ~rst_n;

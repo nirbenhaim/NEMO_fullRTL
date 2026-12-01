@@ -25,6 +25,8 @@ module parallel_interface_controller_integration_tb;
     logic [WEIGHT_ADDR_WIDTH-1:0] address;
     logic [CMD_WIDTH-1:0] cmd;
     logic        ann_reset, op_done, busy;
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
+    logic        read_match;
     logic [31:0] ann_address;
     logic [2:0]  pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
@@ -50,7 +52,7 @@ module parallel_interface_controller_integration_tb;
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
         .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data),
-        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .prog_fail(), .op_timeout(), .read_data(), .read_done(), .busy(busy)
+        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .busy(busy)
     );
 
     input_buffer u_input_buffer (
@@ -69,10 +71,8 @@ module parallel_interface_controller_integration_tb;
             op_done <= 0;
             op_done_cnt <= 0;
         end else begin
-            if (dut.state == S_PROGRAM && (dut.prog_state == PROG_SELECT || dut.prog_state == PROG_WAIT_ACK)) begin
-                op_done <= 1'b1;
-                op_done_cnt <= 0;
-            end else if (dut.state == S_ERASE && (dut.erase_state == ERASE_SELECT || dut.erase_state == ERASE_WAIT_ACK)) begin
+            if ((dut.state == S_PROGRAM || dut.state == S_ERASE) &&
+                (dut.pe_state == PE_SELECT || dut.pe_state == PE_WAIT_ACK)) begin
                 op_done <= 1'b1;
                 op_done_cnt <= 0;
             end else if (busy && (pulses == PULSE_MODE_READ || pulses == PULSE_MODE_ERASE || pulses == PULSE_MODE_INF)) begin

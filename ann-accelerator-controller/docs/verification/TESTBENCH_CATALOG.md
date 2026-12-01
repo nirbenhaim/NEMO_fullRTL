@@ -8,31 +8,23 @@ This file lists the testbenches currently present in the project and what each o
 
 ## Controller testbenches
 
-- `controller_addr_pulse_tb`
-  - Verifies `ann_address` packing from address/data.
-  - Verifies pulse mode behavior for READ/PROG/ERASE/INF.
-
-- `controller_prog_verify_lut_tb`
-  - Loads weights from `target/Controller/programming_inputs/weight_matrix.txt`; drives PROG through PI for the full 640-weight sweep.
-  - Full PROG→VERIFY flow with asymmetric retry (re-PROG / ERASE→PROG).
-  - PROG_WRITE length follows `programming_inputs/weight_pulse_lut.mem` (matches default `ann_controller` `USE_WEIGHT_PULSE_LUT`).
-  - Non-LUT (fixed `PULSE_TOTAL_PROG`) variant archived under `backup/controller_prog_verify_fixed_pulse/`.
+- `controller_prog_erase_tb`
+  - PROG / ERASE with the external `pulse_num` count, driven directly on the controller's parallel-interface side; the DUT uses non-default `TPROG = 3`, `TERASE = 4`, `PULSE_GAP = 2` to check that the train follows the parameters.
+  - PROG with `pulse_num` = 1, 4, 255 and ERASE with 1, 3: pulse count, width, gap, train length `N*T + (N-1)*G`, `ann_address = {payload, addr, 0}`, no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`.
+  - `pulse_num = 0` ignored (never busy, no pulse); `pulse_num` latched at accept; `op_done` handshake in `PE_SELECT` / `PE_WAIT_ACK`; watchdog abort sets `op_timeout`, cleared by the next accepted command.
+  - Report under `target/Controller/prog_erase/controller_prog_erase_report.txt`.
 
 - `parallel_interface_controller_integration_tb`
   - Integration of `parallel_interface` + `ann_controller` + `input_buffer`.
   - Checks command path, pulse response, and busy/idle behavior.
 
-- `controller_host_erase_tb`
-  - Host `CMD_ERASE` on one programmed cell; second cell stays programmed.
-  - Logs `busy` / `pulses` / `ann_address` / FSM during erase; mock matrix before/after in `target/Controller/erase/controller_host_erase_report.txt`.
-
 - `controller_inf_buffer_flow_tb`
-  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 2176 `S_COMPUTE` cycles compared with a schedule model: `col_sel` held per column (0..15), planes MSB first (b7..b0), `pulses`, `tree_start`, `dsa_clear` (per column), `data_lanes`, `compute_done`; `inf_start` at the last pixel.
+  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 1920 `S_COMPUTE` cycles (16 columns × (8 bit-steps × 14 + 8)) compared with a schedule model: `col_sel` held per column (0..15), planes MSB first (b7..b0), `pulses` (one INF pulse of `TINF = 8` cycles per bit-step), `tree_start` (bit-step cycle 8), `dsa_clear` (per column), `data_lanes`, `compute_done`; `inf_start` at the last pixel.
   - Report under `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt`.
 
 - `controller_host_read_reorder_tb`
-  - Programs eight 4-bit weights at eight distinct ANN addresses through the PI, then issues `CMD_READ` for those cells in a non-sequential order.
-  - Report under `target/Controller/read/controller_host_read_reorder_report.txt`: programmed map, each host READ command (packet hex), and DUT `S_READ` samples (`pulses`, `ann_address`, mock `weight_read_data`).
+  - Programs eight 4-bit weights at eight distinct ANN addresses through the PI (weight `w` with `pulse_num = w`), then issues `CMD_READ` for those cells in a non-sequential order with the expected weight in the payload and checks `read_match = 1`; one final READ with a wrong expected weight checks `read_match = 0`.
+  - Report under `target/Controller/read/controller_host_read_reorder_report.txt`: programmed map, each host READ command (packet hex), and DUT `S_READ` samples (`pulses`, `ann_address`, mock `weight_read_data`, `read_match`).
 
 ## Input_Buffer testbenches
 
@@ -53,9 +45,8 @@ This file lists the testbenches currently present in the project and what each o
 These wrapper benches instantiate existing benches for wave viewing and do not introduce new functional checks.
 
 ### Controller wrappers
-- `controller_prog_verify_lut_tb_waves_tb` -> wraps `controller_prog_verify_lut_tb`
 - `parallel_interface_controller_integration_tb_waves_tb` -> wraps `parallel_interface_controller_integration_tb`
-- `controller_host_erase_tb_waves_tb` -> wraps `controller_host_erase_tb`
+- `controller_inf_buffer_flow_tb_waves_tb` -> wraps `controller_inf_buffer_flow_tb`
 
 ### Input_Buffer wrappers
 - `input_buffer_bit_serial_tb_waves_tb` -> wraps `input_buffer_bit_serial_tb`
