@@ -133,6 +133,7 @@ module nemo_top_wrapper_tb;
         .op_done(op_done), .weight_read_data(weight_read_data),
         .dsa_clear(dsa_clear), .start(start), .act_start(act_start),
         .bit_idx(bit_idx), .pe_sel(pe_sel),
+        .host_pe_addr(), .host_col_addr(), .host_cmd(),
         .tree_result_valid(tree_result_valid), .acc_out(acc_out),
         .act_valid(act_valid), .act_out(act_out)
     );

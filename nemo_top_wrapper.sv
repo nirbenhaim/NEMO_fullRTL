@@ -229,6 +229,11 @@ module nemo_top_wrapper #(
     output logic [ann_arch_pkg::BIT_SEL_WIDTH-1:0]                       bit_idx,    // plane on the rows (MSB first); not used by the datapath
     output logic [ann_arch_pkg::PE_ID_WIDTH-1:0]                         pe_sel,     // not used by the datapath (future output mux)
 
+    // Last received host frame (to the digital datapath; held until the next SPI frame)
+    output logic [ann_arch_pkg::PE_ID_WIDTH-1:0]                         host_pe_addr,   // PE  field, host_data[23:22]
+    output logic [ann_arch_pkg::COL_ID_WIDTH-1:0]                        host_col_addr,  // COL field, host_data[13:8]
+    output logic [parallel_interface_pkg::CMD_WIDTH-1:0]                 host_cmd,       // HIZ/READ/PROG/ERASE/INF, frame bits [2:0]
+
     input  logic [ann_arch_pkg::NUM_TREES-1:0]                           tree_result_valid,
     input  logic [ann_arch_pkg::NUM_TREES*ann_arch_pkg::ACC_WIDTH-1:0]   acc_out,
     input  logic [ann_arch_pkg::NUM_TREES-1:0]                           act_valid,
@@ -302,7 +307,7 @@ module nemo_top_wrapper #(
     logic                      frame_done_clk;    // 1-cycle pulse per frame
 
     logic [WORD_W-1:0] host_data;        // packed binary word from SPI frame
-    logic [CMD_W-1:0]  host_cmd;
+    // host_cmd is an output port (latched together with host_data)
     logic              host_valid;       // 1-cycle strobe per received frame
 
     // parallel_interface outputs
@@ -466,6 +471,10 @@ module nemo_top_wrapper #(
             end
         end
     end
+
+    // Host-frame fields to the top level (binary, from the latched host word)
+    assign host_pe_addr  = ann_arch_pkg::get_pe_id (ann_arch_pkg::word_addr(host_data));
+    assign host_col_addr = ann_arch_pkg::get_col_id(ann_arch_pkg::word_addr(host_data));
 
     // =========================================================================
     //  Parallel Interface instantiation  (FIX #10: packed host word, no remap)
