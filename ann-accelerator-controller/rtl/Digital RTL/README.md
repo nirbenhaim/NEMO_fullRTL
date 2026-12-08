@@ -12,7 +12,7 @@ The rest of the RTL is unchanged from the version used for the current layout (`
 ```
 sa_to_adder_tree_wrapper          (top of the slice)
 |-- SA_macro            x16           black-box stub of Dima's analog SA (no behavior)
-|-- addr_tree_Nir_flow  u_addr_tree   16 x 7-bit -> 11-bit sum, pipelined, latency 4 cycles
+|-- addr_tree_Nir_flow  u_addr_tree   16 x 7-bit -> 11-bit sum, one output register, latency 1 cycle
 |-- dsa                 u_dsa         acc <= (acc << 1) + sum on each out_valid, 19 bits
 `-- act_sat             u_act_sat     act_out = |acc[18:8] ? 255 : acc[7:0], registered
 ```
@@ -22,7 +22,7 @@ sa_to_adder_tree_wrapper          (top of the slice)
 | File | What it is |
 |---|---|
 | `sa_to_adder_tree_wrapper.sv` | Top of the slice. Instantiates 16 `SA_macro`, the tree, the DSA and `act_sat`. |
-| `addr_tree_Nir_flow.sv` | Adder tree. Samples `SA_OUT0..15` when `start` = 1; `out_valid` 4 cycles later. |
+| `addr_tree_Nir_flow.sv` | Adder tree. Samples `SA_OUT0..15` when `start` = 1; `out_valid` 1 cycle later (1-cycle tree, 2026-12-08). |
 | `dsa.sv` | Digital shift-accumulator. Accumulates on `tree_result_valid` (= tree `out_valid`). Synchronous active-low reset. |
 | `act_sat.sv` | Saturation to 8 bits. `act_valid` is a 1-cycle pulse, 1 cycle after `act_start`. ReLU not included yet. |
 | `SA_macro.sv` | Placeholder for the analog SA: ports only, no logic. |
@@ -38,7 +38,7 @@ sa_to_adder_tree_wrapper          (top of the slice)
 |---|---|---|
 | `clk`, `reset` | in | 100 ns clock; `reset` is active high at the wrapper (internally `rst_n = ~reset`). |
 | `start` | in | 1-cycle pulse per bit-plane: the tree samples the 16 SA outputs on that edge. |
-| `out_valid`, `sum[10:0]` | out | Tree result for one bit-plane, 4 cycles after `start`. |
+| `out_valid`, `sum[10:0]` | out | Tree result for one bit-plane, 1 cycle after `start`. |
 | `dsa_clear` | in | 1-cycle pulse at the start of every column position: clears the DSA accumulator on that clock edge. |
 | `acc_out[18:0]` | out | DSA accumulator (final 1 cycle after the 8th `out_valid`). |
 | `act_start` | in | 1-cycle pulse after the 8th plane is accumulated. |

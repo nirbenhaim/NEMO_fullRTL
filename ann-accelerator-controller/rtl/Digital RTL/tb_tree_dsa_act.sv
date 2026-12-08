@@ -111,7 +111,7 @@ module tb_tree_dsa_act;
         SA_OUT8 = 3; SA_OUT9 = 3; SA_OUT10 = 3; SA_OUT11 = 3; SA_OUT12 = 3; SA_OUT13 = 3; SA_OUT14 = 3; SA_OUT15 = 3;
         start = 1;
         @(posedge clk) #1; start = 0;
-        // last result: out_valid 4 cycles after start, acc 1 cycle later
+        // last result: out_valid 1 cycle after start (1-cycle tree), acc 1 cycle later
         repeat (3) @(posedge clk);
         @(posedge clk) #1; act_start = 1;
         @(posedge clk) #1; act_start = 0;

@@ -11,8 +11,8 @@
 // 19-BIT out labels on this stage, upstream of the ReLU activation block).
 //
 // tree_result_valid ties directly to addr_tree_Nir_flow's out_valid: the
-// tree only produces one real partial sum every 4 cycles (its own pipeline
-// latency), so the accumulate step here must only fire on the cycles the
+// tree only produces one real partial sum per start pulse (out_valid comes
+// 1 cycle after start), so the accumulate step here must only fire on the cycles the
 // tree actually says its output is valid -- not on every clock edge.
 // -------------------------------------------------------------------------
 module dsa #(
