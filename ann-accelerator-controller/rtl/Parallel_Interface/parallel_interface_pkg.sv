@@ -15,16 +15,17 @@ package parallel_interface_pkg;
 
     typedef enum logic [2:0] {
         CMD_HIZ   = 3'b000,  // High-Z (idle, no pulses)
-        CMD_READ  = 3'b001,  // Read weight value from memristor (verification read)
-        CMD_PROG  = 3'b010,  // Program weight at specified address
-        CMD_ERASE = 3'b011,  // Erase weight at specified address
-        CMD_INF   = 3'b100   // Inference/classification - apply input data for matrix multiplication
+        CMD_READ  = 3'b001,  // Read one cell and compare with the expected weight (verification)
+        CMD_PROG  = 3'b010,  // pulse_num PROG pulses at the specified address
+        CMD_ERASE = 3'b011,  // pulse_num ERASE pulses at the specified address
+        CMD_INF   = 3'b100   // Inference: start beat + 256 pixel beats (address ignored)
     } cmd_t;
 
     //--------------------------------------------------------------------------
     // Host data word = same layout as controller ann_address (ann_arch_pkg)
     //--------------------------------------------------------------------------
-    //   host_data[31:24] = data byte (weight / pixel byte)
+    //   host_data[31:24] = data byte (PROG: target weight in [27:24]; READ: expected
+    //                      weight in [27:24]; INF: pixel; ERASE: unused)
     //   host_data[23:8]  = packed binary address {PE[1:0], SA[3:0], ROW[3:0], COL[5:0]}
     //   host_data[7:0]   = reserved, must be zero
     //
@@ -33,6 +34,7 @@ package parallel_interface_pkg;
     //
     // Controller receives address[WEIGHT_ADDR_WIDTH-1:0] = host_data[23:8]
     // unchanged (same packed layout as the controller's weight address).
+    // INF ignores it: pixel k goes to input-buffer row k by arrival order.
     //--------------------------------------------------------------------------
 
     // Host word is well-formed: reserved bits zero and every field in range

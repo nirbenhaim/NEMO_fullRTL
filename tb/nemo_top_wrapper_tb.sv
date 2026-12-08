@@ -334,7 +334,7 @@ module nemo_top_wrapper_tb;
     // INF-phase observation (T8 / T10)
     bit          watch_inf = 0;
     int          inf_idx = 0;                     // array-read (INF) cycles seen in this inference
-    int          plane_err = 0, col_err = 0, lane_idle_err = 0;
+    int          plane_err = 0, col_err = 0, lane_idle_err = 0, inf_addr_err = 0;
     int          dsa_clear_ctx_err = 0, inf_start_ctx_err = 0, act_start_ctx_err = 0;
     int          start_ctx_err = 0, col_hold_err = 0;
     int          tv_in_col = 0;
@@ -400,6 +400,9 @@ module nemo_top_wrapper_tb;
 
         // INF: column sweep, MSB-first planes, datapath strobes
         if (watch_inf) begin
+            // INF carries no address: PE/SA/ROW/COL = 0 toward the core while busy
+            if (dut.ctrl_busy && (core_addr !== '0 || pe_sel !== '0 || dut.row_sel_internal !== '0))
+                inf_addr_err++;
             if (pulses == P_INF) begin
                 int k, b;
                 k = inf_idx / READ_CYC_PER_COL;                          // column position
@@ -454,7 +457,7 @@ module nemo_top_wrapper_tb;
     task automatic clear_inf_monitor();
         dsa_clear_cnt = 0; act_start_cnt = 0; compute_done_cnt = 0; inf_start_cnt = 0;
         start_cnt = 0; tv_cnt = 0; t_first_inf = 0; inf_idx = 0;
-        plane_err = 0; col_err = 0; lane_idle_err = 0;
+        plane_err = 0; col_err = 0; lane_idle_err = 0; inf_addr_err = 0;
         dsa_clear_ctx_err = 0; inf_start_ctx_err = 0; act_start_ctx_err = 0;
         start_ctx_err = 0; col_hold_err = 0; col_changes = 0; col_q = '0;
         tv_in_col = 0; inf_pulses = 0; inf_pw_err = 0;
@@ -473,6 +476,7 @@ module nemo_top_wrapper_tb;
         check(col_hold_err == 0 && col_changes == NUM_COL_POS,
               $sformatf("%s: col_sel advanced 0 -> 15 in steps of 1 (%0d changes incl. return to 0)", tag, col_changes));
         check(lane_idle_err == 0, $sformatf("%s: ann_input_bits = 0 outside the inference", tag));
+        check(inf_addr_err == 0,  $sformatf("%s: no address toward the core (PE/SA/ROW/COL, pe_sel, row_sel = 0) during INF", tag));
         check(dsa_clear_cnt == NUM_COL_POS && dsa_clear_ctx_err == 0,
               $sformatf("%s: dsa_clear %0d times, each in the first array-read cycle of a column", tag, dsa_clear_cnt));
         check(start_cnt == STEPS_PER_INF && start_ctx_err == 0,
@@ -486,9 +490,10 @@ module nemo_top_wrapper_tb;
               $sformatf("%s: act_start %0d times, each 1 cycle after the 8th tree result of its column", tag,
                         act_start_cnt));
         check(compute_done_cnt == 1, $sformatf("%s: compute_done once", tag));
-        check(t_compute_done - t_first_inf == T_INF_COMPUTE - 1,
-              $sformatf("%s: compute phase %0d cycles (16 x %0d = %0d)", tag,
-                        t_compute_done - t_first_inf + 1, T_INF_COLUMN, T_INF_COMPUTE));
+        // S_COMPUTE = T_INF_PRE lane-preload cycle(s) + 16 columns; measured from the first INF pulse
+        check(t_compute_done - t_first_inf == T_INF_COMPUTE - T_INF_PRE - 1,
+              $sformatf("%s: column sweep %0d cycles (16 x %0d = %0d, after %0d preload)", tag,
+                        t_compute_done - t_first_inf + 1, T_INF_COLUMN, T_INF_COMPUTE - T_INF_PRE, T_INF_PRE));
         check(dut.result_reg === exp_out,
               $sformatf("%s: output buffer = independent reference for all %0d outputs", tag, NUM_OUTPUTS));
         if (dut.result_reg !== exp_out) begin

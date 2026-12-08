@@ -86,7 +86,8 @@ package ann_arch_pkg;
     //--------------------------------------------------------------------------
     // 32-bit word format (host_data from SPI  ==  controller ann_address)
     //--------------------------------------------------------------------------
-    //   [31:24] payload  (weight in [27:24] for PROG, pixel byte for INF)
+    //   [31:24] payload  (weight in [27:24] for PROG, expected weight in [27:24]
+    //                     for READ, pixel byte for INF)
     //   [23:22] PE   (binary)
     //   [21:18] SA   (binary)
     //   [17:14] ROW  (binary)

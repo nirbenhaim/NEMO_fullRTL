@@ -83,6 +83,7 @@ module input_buffer_full_overwrite_tb;
             reg_ctrl = CTRL_WEIGHT_READ;
             buf_read_write = 1'b0;
             buf_reg_add = BUFFER_ADDR_WIDTH'(idx);
+            @(posedge clk);   // data_lanes is registered (1-cycle latency)
             #1;
             if (buf_data === expected[idx] && ready === 1'b1 && data_lanes === '0) begin
                 pass_count++;
@@ -104,6 +105,7 @@ module input_buffer_full_overwrite_tb;
             for (int i = 0; i < NUM_DATA_LINES; i++)
                 exp_v[i] = expected[i][b];
             bit_sel = BUF_BIT_SEL_WIDTH'(b);
+            @(posedge clk);   // data_lanes is registered (1-cycle latency)
             #1;
             if (data_lanes === exp_v) begin
                 pass_count++;

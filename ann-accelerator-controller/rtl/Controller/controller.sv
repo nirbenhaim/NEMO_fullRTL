@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// ANN Controller  (Rev 6)
+// ANN Controller  (Rev 7)
 //------------------------------------------------------------------------------
 // PROG  : S_IDLE --PROG-->  S_PROGRAM (HIZ -> SELECT -> pulse_num PROG pulses
 //                                      -> WAIT_ACK -> COMPLETE) -> S_IDLE
@@ -11,9 +11,13 @@
 //         -> S_IDLE.  The read weight is compared with the expected weight in
 //         the READ payload (low WEIGHT_WIDTH bits) -> read_match.  This is the
 //         verification step: the host programs, then READ-compares.
-// INF   : S_IDLE --INF--> S_COLLECT_DATA (256 pixels -> input buffer)
-//         -> S_COMPUTE (column x bit-plane sweep, T_INF_COMPUTE = 1920 cycles)
+// INF   : S_IDLE --INF--> S_COLLECT_DATA (256 pixels -> input buffer,
+//                                          pixel k -> entry / row k, in order)
+//         -> S_COMPUTE (1 lane preload + column x bit-plane sweep,
+//                       T_INF_COMPUTE = 1921 cycles)
 //         -> S_RESULT -> S_IDLE
+//         INF has no address (Rev 7): every word drives its row in all PEs
+//         and all columns; ann_address[23:8] = 0 in the INF states.
 // S_COMPUTE follows NEMO CS-IMC Architecture Brief Rev. 1.0 §6.2-6.3 with the
 // bit order MSB first (2026-11-18): for each column position k = 0..15 the
 // column mux (col_sel = k) is held while planes b7..b0 are applied.  Each
@@ -69,8 +73,10 @@ module ann_controller #(
     // Controller <-> ANN Core
     //======================================================================
     // ann_address (ann_arch_pkg word format, same as host word):
-    //   [31:24] data byte (host payload for PROG/ERASE/READ, pixel for INF)
-    //   [23:8]  packed binary {PE[1:0], SA[3:0], ROW[3:0], COL[5:0]}
+    //   [31:24] data byte: host payload for PROG/ERASE/READ, pixel in
+    //           S_COLLECT_DATA, 0 in S_COMPUTE / S_RESULT / S_IDLE
+    //   [23:8]  packed binary {PE[1:0], SA[3:0], ROW[3:0], COL[5:0]} for
+    //           PROG/ERASE/READ; 0 during INF (all PEs, rows from the lanes)
     //   [7:0]   reserved (0)
     // pulses: operation / pulse mode toward core (READ/PROG/ERASE/INF)
     //======================================================================
@@ -89,7 +95,7 @@ module ann_controller #(
     output logic [BUFFER_ADDR_WIDTH-1:0]  buf_reg_add,
     output logic [2:0]                    buf_reg_ctrl,     // buffer control signals
     output logic                          buf_read_write,   // 1 = write, 0 = read
-    output logic [BUF_BIT_SEL_WIDTH-1:0]  buf_bit_sel,      // bit-plane on the array rows (MSB first: 7 -> 0 per column)
+    output logic [BUF_BIT_SEL_WIDTH-1:0]  buf_bit_sel,      // bit-plane select (MSB first: 7 -> 0 per column); registered lanes show it 1 cycle later
     output logic [BUFFER_DATA_WIDTH-1:0]  buf_data_out,     // pixel for buffer write (from parallel interface)
     input  logic                          buf_ready,
     input  logic [BUFFER_DATA_WIDTH-1:0]  buf_data,         // Data from input buffer (unused by the controller)
@@ -148,6 +154,8 @@ module ann_controller #(
         if (TREAD < 1 || TPROG < 1 || TERASE < 1 || TINF < 1 ||
             PULSE_NUM_READ < 1 || PULSE_NUM_INF < 1 || PULSE_GAP < 0)
             $fatal(1, "ann_controller: pulse widths/counts must be positive and PULSE_GAP non-negative");
+        if (INF_STEP_CYCLES - 2 < INF_READ_CYCLES)
+            $fatal(1, "ann_controller: bit-step too short to select the next plane after the INF pulse");
         if (CTRL_PULSE_TOTAL_READ > 255)
             $fatal(1, "ann_controller: READ pulse train must fit the 8-bit pulse counter");
     end
@@ -161,7 +169,7 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     // Command capture (S_IDLE accept)
     //--------------------------------------------------------------------------
-    logic [ADDR_WIDTH-1:0]      address_reg;   // packed address of the command
+    logic [ADDR_WIDTH-1:0]      address_reg;   // packed address of the command (PROG/ERASE/READ; unused by INF)
     logic [ACT_WIDTH-1:0]       data_reg;      // payload of the command
     logic [PULSE_NUM_WIDTH-1:0] pe_num_reg;    // latched external pulse count
 
@@ -198,11 +206,13 @@ module ann_controller #(
     logic [BUF_BIT_SEL_WIDTH-1:0]   step_cnt;    // bit-step within the column (0..7); plane = 7 - step_cnt
     logic [INF_CYC_PARAM_WIDTH-1:0] inf_cyc;     // cycle within the bit-step or the boundary
     logic                           inf_bnd;     // 1 = in the column boundary (after the 8th bit-step)
+    logic                           inf_pre;     // 1 = lane-register preload (first S_COMPUTE cycle)
 
     logic [BUF_BIT_SEL_WIDTH-1:0] cur_plane;     // plane of the current bit-step
-    logic [BUF_BIT_SEL_WIDTH-1:0] next_plane;    // plane driven in the last cycle of the bit-step
+    logic [BUF_BIT_SEL_WIDTH-1:0] next_plane;    // plane selected in the last two cycles of the bit-step
     logic                         in_compute;
     logic                         step_last;     // last cycle of a bit-step
+    logic                         plane_adv;     // last two cycles of a bit-step: select the next plane
     logic                         bnd_last;      // last cycle of a column boundary
     logic                         col_last;      // current column is the last one
     logic                         compute_last;  // last cycle of S_COMPUTE
@@ -214,11 +224,12 @@ module ann_controller #(
     assign cur_plane    = PLANE_MSB - step_cnt;                          // 7, 6, ..., 0
     assign next_plane   = (step_cnt == PLANE_MSB) ? PLANE_MSB            // after b0: b7 of the next column
                                                   : cur_plane - 1'b1;
-    assign step_last    = !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 1));
-    assign bnd_last     =  inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(T_COL_BND - 1));
+    assign step_last    = !inf_pre && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 1));
+    assign plane_adv    = !inf_pre && !inf_bnd && (inf_cyc >= INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 2));
+    assign bnd_last     = !inf_pre &&  inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(T_COL_BND - 1));
     assign col_last     = (col_cnt == COL_SEL_WIDTH'(NUM_COL_POS - 1));
     assign compute_last = in_compute && bnd_last && col_last;
-    assign inf_read     = in_compute && !inf_bnd &&
+    assign inf_read     = in_compute && !inf_pre && !inf_bnd &&
                           pulse_train_active(int'(inf_cyc), TINF, PULSE_NUM_INF, PULSE_GAP);
 
     //--------------------------------------------------------------------------
@@ -254,12 +265,16 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     // Packed ANN core bus: host data byte + packed binary address
     //--------------------------------------------------------------------------
+    // INF carries no address: every word drives its row in all PEs / SAs and
+    // all columns (col_sel sweep), and the row is set by its position in the
+    // input buffer (pixel_cnt).  The PE/SA/ROW/COL fields are therefore 0 in
+    // S_COLLECT_DATA / S_COMPUTE / S_RESULT; pulses = INF alone tells the core
+    // to run all PEs on ann_input_bits.
     always_comb begin
         unique case (state)
             S_PROGRAM, S_ERASE, S_READ: ann_address = pack_ann_word(data_reg, address_reg);
-            S_COLLECT_DATA:             ann_address = pack_ann_word(data, address_reg);   // current pixel
-            S_COMPUTE, S_RESULT:        ann_address = pack_ann_word(ACT_WIDTH'(0), address_reg);
-            default:                    ann_address = '0;
+            S_COLLECT_DATA:             ann_address = pack_ann_word(data, '0);   // current pixel, no address
+            default:                    ann_address = '0;                        // IDLE, COMPUTE, RESULT
         endcase
     end
 
@@ -292,8 +307,8 @@ module ann_controller #(
     //               switches and the array settles before the next column.
     // compute_done: last cycle of S_COMPUTE.
     assign inf_start    = (state == S_COLLECT_DATA) && valid && last_pixel;
-    assign dsa_clear    = in_compute && !inf_bnd && (step_cnt == '0) && (inf_cyc == '0);
-    assign tree_start   = in_compute && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_READ_CYCLES));
+    assign dsa_clear    = in_compute && !inf_pre && !inf_bnd && (step_cnt == '0) && (inf_cyc == '0);
+    assign tree_start   = in_compute && !inf_pre && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_READ_CYCLES));
     assign col_sel      = !in_compute ? '0 :
                           (inf_bnd && !col_last &&
                            inf_cyc >= INF_CYC_PARAM_WIDTH'(T_COL_ACT + T_COL_WB)) ? col_cnt + 1'b1 : col_cnt;
@@ -368,6 +383,7 @@ module ann_controller #(
             step_cnt    <= '0;
             inf_cyc     <= '0;
             inf_bnd     <= 1'b0;
+            inf_pre     <= 1'b0;
             pulse_cnt   <= '0;
             pe_cyc      <= '0;
             pe_left     <= '0;
@@ -390,14 +406,17 @@ module ann_controller #(
                 pixel_cnt <= '0;
             end
 
-            // S_COMPUTE sequencer: bit-step cycles -> 8 bit-steps -> boundary -> next column
+            // S_COMPUTE sequencer: preload -> bit-step cycles -> 8 bit-steps -> boundary -> next column
             if (state != S_COMPUTE && next_state == S_COMPUTE) begin
                 col_cnt  <= '0;
                 step_cnt <= '0;
                 inf_cyc  <= '0;
                 inf_bnd  <= 1'b0;
+                inf_pre  <= 1'b1;                          // first cycle: lane preload
             end else if (state == S_COMPUTE) begin
-                if (step_last) begin                       // end of a bit-step
+                if (inf_pre) begin                         // b7 of column 0 now in the lanes
+                    inf_pre <= 1'b0;
+                end else if (step_last) begin              // end of a bit-step
                     inf_cyc <= '0;
                     if (step_cnt == PLANE_MSB)
                         inf_bnd  <= 1'b1;                  // 8th bit-step done -> boundary
@@ -508,15 +527,17 @@ module ann_controller #(
             //--------------------------------------------------------------
             // COMPUTE: column x bit-plane sweep (INF command)
             //--------------------------------------------------------------
-            // 16 column positions x (8 bit-steps of INF_STEP_CYCLES + boundary
-            // of T_COL_BND).  Bit-planes MSB first; the next plane is driven in
-            // the last cycle of each bit-step, and the MSB of the next column
-            // stays on the rows through the boundary.
+            // 1 preload cycle, then 16 column positions x (8 bit-steps of
+            // INF_STEP_CYCLES + boundary of T_COL_BND).  Bit-planes MSB first.
+            // buf_bit_sel leads the (registered) lanes by one cycle: b7 in the
+            // preload, the next plane in the last two cycles of each bit-step
+            // (lanes change in the last one), and the MSB of the next column
+            // through the boundary.
             S_COMPUTE: begin
                 busy            = 1'b1;
                 buf_reg_ctrl    = CTRL_COMPUTE;
-                buf_bit_sel     = inf_bnd   ? PLANE_MSB  :
-                                  step_last ? next_plane : cur_plane;
+                buf_bit_sel     = (inf_pre || inf_bnd) ? PLANE_MSB  :
+                                  plane_adv            ? next_plane : cur_plane;
                 if (compute_last)
                     next_state = S_RESULT;
             end

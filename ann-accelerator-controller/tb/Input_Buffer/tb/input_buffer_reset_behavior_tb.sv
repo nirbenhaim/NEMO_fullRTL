@@ -188,14 +188,17 @@ module input_buffer_reset_behavior_tb;
         bit_sel = 3'd0;
         reg_ctrl = CTRL_DATA_LOAD;
         buf_read_write = 1'b0;   // DATA_LOAD with read: no write, no lanes
+        @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
         check(data_lanes == '0, "data_lanes = 0 in CTRL_DATA_LOAD",
               $sformatf("data_lanes non-zero in CTRL_DATA_LOAD: %064h", data_lanes));
         reg_ctrl = CTRL_WEIGHT_READ;
+        @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
         check(data_lanes == '0, "data_lanes = 0 in CTRL_WEIGHT_READ",
               $sformatf("data_lanes non-zero in CTRL_WEIGHT_READ: %064h", data_lanes));
         reg_ctrl = CTRL_IDLE;
+        @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
         check(data_lanes == '0, "data_lanes = 0 in CTRL_IDLE",
               $sformatf("data_lanes non-zero in CTRL_IDLE: %064h", data_lanes));
@@ -206,6 +209,7 @@ module input_buffer_reset_behavior_tb;
         tb_load_pixel_count = 0;
         buf_reg_add = 8'd24;
         bit_sel = 3'd0;
+        @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
         check(
             data_lanes === exp_plane(0),
@@ -219,6 +223,7 @@ module input_buffer_reset_behavior_tb;
         $display("C) Reset while COMPUTE/bit-serial is active");
         @(negedge clk);
         bit_sel = 3'd3;
+        @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
         check(
             data_lanes === exp_plane(3),
@@ -242,6 +247,7 @@ module input_buffer_reset_behavior_tb;
             all_zero = 1;
             for (int b = 0; b < BUFFER_DATA_WIDTH; b++) begin
                 bit_sel = BUF_BIT_SEL_WIDTH'(b);
+                @(posedge clk);   // data_lanes is registered (1-cycle latency)
                 #1;
                 if (data_lanes !== '0) all_zero = 0;
             end
