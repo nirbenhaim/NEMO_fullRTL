@@ -292,7 +292,7 @@ module parallel_interface_controller_integration_tb;
         int busy_cycles;
         bit pulse_ok, word_ok;
         host_pkt = build_host_ann_word(d, a);
-        exp = exp_word(a, d);
+        exp = exp_word('0, d);   // INF: no address toward the core (pixel only, PE/SA/ROW/COL = 0)
         wait_until_idle(500_000);
         repeat(8) @(posedge clk);
         host_data = '0;

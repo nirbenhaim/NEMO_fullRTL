@@ -1,6 +1,6 @@
 // =============================================================================
 //  nemo_top_wrapper.sv
-//  NEMO CS-IMC – Top-Level Digital Wrapper  (Rev 4 – controller RTL integrated)
+//  NEMO CS-IMC – Top-Level Digital Wrapper  (Rev 7)
 // =============================================================================
 //
 //  CHANGES vs Rev 3
@@ -105,7 +105,8 @@
 //  ─────────────────────────────────────────────────────────────
 //  [37] INF: one INF pulse per bit-step (PULSE_NUM_INF = 1) of TINF = 8
 //       cycles; the array settle is folded into the pulse.  The tree samples
-//       at cycle 8, a bit-step is 14 cycles, one inference 1920 cycles.
+//       at cycle 8, a bit-step is 14 cycles, one inference 1 + 1920 cycles
+//       (1 preload cycle for the registered input lanes).
 //  [38] PROG / ERASE: the pulse count comes from the new external input
 //       pulse_num[7:0] (pad / FPGA), latched when the command is accepted.
 //       pulse_num = 0 -> the command is ignored (no pulse).  The weight->pulse
@@ -120,17 +121,32 @@
 //  [40] clk is supplied from an external source (pad / FPGA); no clock is
 //       generated on chip.
 //
+//  CHANGES Rev 7 – INF row broadcast  (Nir, 2026-12-07)
+//  ─────────────────────────────────────────────────────
+//  [41] INF carries no address: an input word drives its row in all 4 PEs
+//       and every column (col_sel sweep), so ann_core_word[23:8] (and with
+//       it pe_sel / row_sel_internal) is 0 during COLLECT / COMPUTE / RESULT.
+//       pulses = INF alone tells the core to run all PEs on ann_input_bits.
+//       The row of each word is its arrival order (word k -> row k).
+//  [42] ann_input_bits is registered in the input buffer (one flop per lane)
+//       so the row wires see no bit-mux glitches.  The controller selects
+//       each plane one cycle early; S_COMPUTE starts with one preload cycle
+//       (1921 cycles).  Lanes still change one cycle before each INF pulse.
+//
 //  ARCHITECTURE (from Drawing_16x64_SA diagram – ground truth)
 //  ─────────────────────────────────────────────────────────────
 //   1 Core  =  4 PEs
 //   1 PE    = 16 SAs
 //   1 SA    = 16 rows  ×  64 cols   (Y-Flash 16×64 array)
 //   Weight  =  4 bits  (Y-Flash conductance level)
-//   Data    =  8 bits INT8, streamed bit-serially (8 cycles / vector)
+//   Data    =  8 bits INT8, streamed bit-serially MSB first: 8 bit-steps
+//              (14 cycles each) per column position, 16 column positions
 //
 //  HOST WORD FORMAT (packed binary – from SPI frame)
 //  ─────────────────────────────────────────────────
-//   host_data[31:24]  payload  (8-bit weight nibble or pixel byte)
+//   host_data[31:24]  payload  (PROG: target weight in [27:24], passed to the
+//                               core on ann_core_word; READ: expected weight
+//                               in [27:24]; INF: pixel byte; ERASE: unused)
 //   host_data[23:22]  PE       (2-bit binary, 0-3)
 //   host_data[21:18]  SA       (4-bit binary, 0-15)
 //   host_data[17:14]  ROW      (4-bit binary, 0-15)
@@ -139,14 +155,15 @@
 //
 //  HOST COMMAND SEQUENCES (one SPI frame per line)
 //  ───────────────────────────────────────────────
-//   PROG  : {x,      addr, PROG}            → pulse_num PROG pulses at addr
+//   PROG  : {weight, addr, PROG}            → pulse_num PROG pulses at addr
 //   ERASE : {x,      addr, ERASE}           → pulse_num ERASE pulses at addr
 //           (pulse_num = external pad bus, latched with the command)
 //   READ  : {expected, addr, READ}          → read one cell, compare with
 //           expected[3:0]; result + match in the next frame's response
-//   INF   : {x, addr, INF} then 256 frames {pixel_k, x, non-HIZ cmd}
-//           (k = 0..255, pixel k → SA k/16, row k%16) → 16 column positions
-//           x 8 bit-planes (MSB first) = 1920 compute cycles → 256 results
+//   INF   : {x, x, INF} then 256 frames {pixel_k, x, non-HIZ cmd}, in order
+//           (k = 0..255, pixel k → row k = SA k/16, row k%16, in all 4 PEs;
+//           the address field is ignored) → 16 column positions x 8 bit-planes
+//           (MSB first) = 1 + 1920 compute cycles → 256 results
 //
 // =============================================================================
 
@@ -211,9 +228,9 @@ module nemo_top_wrapper #(
     //  ANALOG ANN CORE BOUNDARY
     // =========================================================================
     output logic                                         ann_reset,
-    output logic [ann_arch_pkg::WORD_WIDTH-1:0]          ann_core_word,  // {payload[31:24], PE,SA,ROW,COL [23:8], 8'h00}
+    output logic [ann_arch_pkg::WORD_WIDTH-1:0]          ann_core_word,  // {payload[31:24], PE,SA,ROW,COL [23:8], 8'h00}; address = 0 during INF
     output logic [2:0]                                   pulses,         // HIZ/READ/PROG/ERASE/INF
-    output logic [ann_arch_pkg::INPUT_VECTOR_LEN-1:0]    ann_input_bits, // bit-serial activations, lane i → SA i/16, row i%16
+    output logic [ann_arch_pkg::INPUT_VECTOR_LEN-1:0]    ann_input_bits, // bit-serial activations (registered), lane i → SA i/16, row i%16, all PEs
     output logic [ann_arch_pkg::COL_SEL_WIDTH-1:0]       col_sel,        // column-mux select (all muxes, all SAs/PEs) – FIX #31
 
     input  logic                                         op_done,
@@ -226,8 +243,8 @@ module nemo_top_wrapper #(
     output logic                                                         dsa_clear,  // sync clear of the DSA accumulators, start of every column (16x)
     output logic                                                         start,      // tree sample strobe, once per bit-step (128 per inference)
     output logic                                                         act_start,  // start activation / saturation, once per column (16x)
-    output logic [ann_arch_pkg::BIT_SEL_WIDTH-1:0]                       bit_idx,    // plane on the rows (MSB first); not used by the datapath
-    output logic [ann_arch_pkg::PE_ID_WIDTH-1:0]                         pe_sel,     // not used by the datapath (future output mux)
+    output logic [ann_arch_pkg::BIT_SEL_WIDTH-1:0]                       bit_idx,    // plane selected for the rows (MSB first), on ann_input_bits 1 cycle later; not used by the datapath
+    output logic [ann_arch_pkg::PE_ID_WIDTH-1:0]                         pe_sel,     // PE field of ann_core_word (0 during INF); not used by the datapath
 
     // Last received host frame (to the digital datapath; held until the next SPI frame)
     output logic [ann_arch_pkg::PE_ID_WIDTH-1:0]                         host_pe_addr,   // PE  field, host_data[23:22]
@@ -510,7 +527,8 @@ module nemo_top_wrapper #(
         .data_lanes     (pixel_bit_lanes)
     );
 
-    // Bit-serial activations to the array rows (FIX #13)
+    // Bit-serial activations to the array rows (FIX #13), registered in the
+    // input buffer (FIX #42); lane i drives row i of every PE
     assign ann_input_bits = pixel_bit_lanes;
 
     // =========================================================================
@@ -583,15 +601,17 @@ module nemo_top_wrapper #(
     // col_sel (FIX #31): column-mux select to the analog core
     assign col_sel = ctrl_col_sel;
 
-    // bit_idx: plane currently on the rows (7 -> 0 for every column)
+    // bit_idx: plane selected for the rows (7 -> 0 for every column).  It is
+    // the input buffer's bit_sel, so it leads ann_input_bits by one cycle
+    // (both are equal during every INF pulse).
     assign bit_idx = buf_bit_sel;
 
-    // pe_sel: PE field of the packed core address
+    // pe_sel: PE field of the packed core address (0 during INF, FIX #41)
     assign pe_sel = ann_arch_pkg::get_pe_id(core_addr);
 
     // start (FIX #32/#37): adder-tree sample strobe = controller tree_start,
-    // the first cycle after the INF pulse (TINF = 8 cycles after each plane
-    // is driven), when the conversion of that plane has finished.  One pulse
+    // the first cycle after the INF pulse (TINF = 8 cycles after the pulse
+    // starts), when the conversion of that plane has finished.  One pulse
     // per bit-step.
     assign start = ctrl_tree_start;
 
@@ -799,16 +819,19 @@ module nemo_top_wrapper #(
     //  Internal signals (formerly external pads in Feb tape-out)
     // =========================================================================
 
-    // HV program pulse – high during PROG_WRITE (pulses == PROG encoding)
+    // HV program pulse – high while a PROG pulse is on (pulses == PROG)
     assign pulse_internal   = (pulses == PULSE_PROG);
 
-    // Set/latch strobe – one cycle after op_done during select phase
+    // Set/latch strobe – op_done while a PROG / ERASE pulse is on.  NOTE: the
+    // controller expects op_done in PE_SELECT / PE_WAIT_ACK, where pulses =
+    // HIZ, so with that handshake this stays low (legacy, unused).
     assign set_internal     = op_done & ((pulses == PULSE_PROG) | (pulses == PULSE_ERASE));
 
     // DSA accumulator reset – alias of dsa_clear (per column)
     assign rst_dsa_internal = dsa_clear;
 
     // Row mux select (s0_p..s2_p) – ROW field of the packed core address
+    // (PROG / ERASE / READ; 0 during INF, FIX #41)
     assign row_sel_internal = ann_arch_pkg::get_row_id(core_addr);
 
     // SIPO clock/cs – gate clk to SIPO only during active pulse phases

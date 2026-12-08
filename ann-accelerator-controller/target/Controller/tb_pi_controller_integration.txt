@@ -135,9 +135,9 @@ PASS 03_ERASE
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x68d5  |  parallel_addr idx: pe=1 sa=10 row=3 col=21
   // INF: buffer loads 256 pixels (CTRL_DATA_LOAD), then COMPUTE issues INF pulses.
-  // DUT: controller busy for 2178 posedge cycles (INF COLLECT + COMPUTE + ...)
+  // DUT: controller busy for 2179 posedge cycles (INF COLLECT + COMPUTE + ...)
   //   pulses: expected INF (100)  |  last non-zero saw INF (100)  pulse_ok=1
-  //   ann_address: exp=0xaa68d500  saw_last_nonzero=0x0068d500  saw_match_exp=1  (INF may toggle word during COLLECT vs COMPUTE)
+  //   ann_address: exp=0xaa000000  saw_last_nonzero=0xaa000000  saw_match_exp=1  (INF may toggle word during COLLECT vs COMPUTE)
   // input_buffer after 04_INF — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
   //   row 1  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa

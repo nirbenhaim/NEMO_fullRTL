@@ -202,7 +202,7 @@ input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
 | `PULSE_NUM_READ` | 1 | Number of READ bursts |
 | `PULSE_NUM_INF` | 1 | INF pulses per bit-step |
 | `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 14 / 8 / 120 | Bit-step (`tree_start` at cycle 8), column boundary and column length (8 × 14 + 8) in cycles |
-| `T_INF_COMPUTE` | 1920 | `S_COMPUTE` length = 16 × 120 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, Table 7) |
+| `T_INF_COMPUTE` | 1921 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 120 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, Table 7) |
 | `PULSE_GAP` | 1 | Idle cycles between bursts |
 | `OP_DONE_TIMEOUT` | 4096 | Max clk cycles waiting for `op_done` before aborting (`op_timeout`) |
 | `COLLECT_TIMEOUT` | 2^20 | Max clk cycles between INF pixel beats before aborting (`op_timeout`) |

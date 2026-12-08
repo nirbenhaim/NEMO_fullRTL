@@ -13,7 +13,7 @@ For **batch** (non-wave) top-level testbenches, see [Regular Testbench Runbook](
 - **Run (wave):** `python scripts/run_sim.py sim -m Controller -tb parallel_interface_controller_integration_tb_waves_tb --do-file tb/Controller/do/waves/parallel_interface_controller_integration_tb_waves.do`
 
 ### `controller_inf_buffer_flow_tb_waves_tb`
-- **Tests:** INF data-collection to input-buffer flow, compute start after the 256th pixel, the 1920-cycle `S_COMPUTE` (one INF pulse of `TINF = 8` cycles per 14-cycle bit-step), and bit-serial `D0..D7` activity.
+- **Tests:** INF data-collection to input-buffer flow, compute start after the 256th pixel, the 1921-cycle `S_COMPUTE` (1 lane preload + 16 × 120) (one INF pulse of `TINF = 8` cycles per 14-cycle bit-step), and bit-serial `D0..D7` activity.
 - **Compile:** `python scripts/run_sim.py compile -m Controller -t verif`
 - **Run (wave):** `python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb_waves_tb --do-file tb/Controller/do/waves/controller_inf_buffer_flow_tb_waves.do`
 

@@ -4,15 +4,9 @@ Reading pref.tcl
 
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c -do "run -all; quit" work.input_buffer_reset_behavior_tb 
-# Start time: 18:57:22 on Nov 18,2026
-# ** Note: (vsim-3812) Design is being optimized...
+# Start time: 20:32:39 on Dec 07,2026
+# ** Note: (vsim-3813) Design is being optimized due to module recompilation...
 # ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_data".
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_viscom".
-# Access is denied. (GetLastError() = 5)
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt".
-# Access is denied. (GetLastError() = 5)
-# ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=3.
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
 # //
@@ -53,10 +47,10 @@ Reading pref.tcl
 #   PASS: buffer content cleared after reset during compute
 #   PASS: all 256 entries read 0x00 after reset during compute
 # 
-# ** Note: $finish    : tb/Input_Buffer/tb/input_buffer_reset_behavior_tb.sv(280)
-#    Time: 3286 ns  Iteration: 0  Instance: /input_buffer_reset_behavior_tb
-# End time: 18:57:30 on Nov 18,2026, Elapsed time: 0:00:08
-# Errors: 0, Warnings: 3
+# ** Note: $finish    : tb/Input_Buffer/tb/input_buffer_reset_behavior_tb.sv(286)
+#    Time: 3366 ns  Iteration: 0  Instance: /input_buffer_reset_behavior_tb
+# End time: 20:32:42 on Dec 07,2026, Elapsed time: 0:00:03
+# Errors: 0, Warnings: 0
 # //==============================================================================
 # // TB REPORT  input_buffer_reset_behavior_tb
 # // Reset during CTRL_DATA_LOAD and during COMPUTE/bit-serial (256 entries, 256 lanes)

@@ -2,8 +2,9 @@
 // Parallel Interface Module
 //------------------------------------------------------------------------------
 // Host presents the same 32-bit layout as ann_address (see ann_arch_pkg):
-//   host_data[31:24] = data byte
-//   host_data[23:8]  = packed binary {PE, SA, ROW, COL}
+//   host_data[31:24] = data byte (PROG: target weight in [27:24]; READ:
+//                      expected weight in [27:24]; INF: pixel; ERASE: unused)
+//   host_data[23:8]  = packed binary {PE, SA, ROW, COL} (ignored for INF)
 //   host_data[7:0]   = reserved (must be zero)
 //
 // Command is a separate synchronous input host_cmd[2:0] (parallel_interface_pkg::cmd_t).
@@ -33,7 +34,7 @@ module parallel_interface(
     //======================================================================
     // Controller Interface
     //======================================================================
-    output logic                         valid,      // Valid command/data ready
+    output logic                         valid,      // level: cmd != HIZ and host word well-formed
     output logic [ACT_WIDTH-1:0]         data,       // host_data[31:24]
     output logic [WEIGHT_ADDR_WIDTH-1:0] address,    // host_data[23:8] packed {PE,SA,ROW,COL}
     output logic [CMD_WIDTH-1:0]         cmd         // host_cmd

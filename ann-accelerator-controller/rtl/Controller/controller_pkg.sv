@@ -102,7 +102,8 @@ package controller_pkg;
     //   8      tree_start             (ADC codes valid -> adder tree samples)
     //   8..11  adder-tree reduction (4 stages)
     //   12     shift-and-add          (tree_result_valid -> DSA)
-    //   13     drive the next plane   (bit_sel changes to the next plane)
+    //   13     drive the next plane   (lanes show the next plane; bit_sel
+    //                                  already changed in cycle 12, see T_INF_PRE)
     // Column boundary (Fig. 4), after the 8th bit-step:
     //   activation (2) -> register write-back (4) -> column advance + settle (2)
     // All counts are clk cycles of the 10-20 MHz core clock (brief §4.1).
@@ -117,6 +118,13 @@ package controller_pkg;
     localparam int T_COL_WB        = ADCS_PER_SA;                        // 4 register writes
     localparam int T_COL_ADV       = 2;   // column mux advance + array settle
     localparam int T_COL_BND       = T_COL_ACT + T_COL_WB + T_COL_ADV;   // 8
+    // Registered input lanes (input_buffer data_lanes, 1-cycle latency): the
+    // controller drives bit_sel one cycle ahead of the array.
+    //   - S_COMPUTE starts with T_INF_PRE preload cycle(s) that load b7 of
+    //     column 0 into the lane register (no pulse, no strobe).
+    //   - The next plane is selected in the LAST TWO cycles of a bit-step
+    //     (12, 13), so the lanes change at cycle 13, as before.
+    localparam int T_INF_PRE       = 1;   // lane-register preload
 
     // Total cycles for a burst train: N*T + (N-1)*G (returns 0 if N < 1)
     function automatic int pulse_train_total(input int T, input int N, input int G);
@@ -156,7 +164,7 @@ package controller_pkg;
     localparam int T_INF_STEP      = T_INF_READ + T_INF_TREE +
                                      T_INF_SHIFT + T_INF_DRIVE;          // 14
     localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 120
-    localparam int T_INF_COMPUTE   = NUM_COL_POS * T_INF_COLUMN;         // 1920
+    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 1921
     localparam int PULSE_TOTAL_INF = T_INF_COMPUTE;                      // S_COMPUTE length
 
     //--------------------------------------------------------------------------

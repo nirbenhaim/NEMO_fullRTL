@@ -22,7 +22,7 @@ This file gives a short description of each generated artifact under `target/`: 
 ## `target/Controller/inf`
 
 - `controller_inf_buffer_flow_tb_log.txt`  
-  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1920-cycle `S_COMPUTE` is compared cycle by cycle with a schedule model. Ends with a TB summary block.
+  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1921-cycle `S_COMPUTE` (1 lane preload + 16 × 120) is compared cycle by cycle with a schedule model. Ends with a TB summary block.
 
 ## `target/input_buffer`
 

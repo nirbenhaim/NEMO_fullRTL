@@ -114,8 +114,9 @@ module input_buffer_bit_serial_tb;
         buf_read_write = 1'b0;
         for (int b = 0; b < BUFFER_DATA_WIDTH; b++) begin
             exp_v = exp_plane(b);
+            bit_sel = BUF_BIT_SEL_WIDTH'(b);
+            @(posedge clk);   // data_lanes is registered (1-cycle latency)
             for (int k = 0; k < 3; k++) begin
-                bit_sel = BUF_BIT_SEL_WIDTH'(b);
                 buf_reg_add = BUFFER_ADDR_WIDTH'(addr_pick[k]);
                 #1;
                 if (data_lanes === exp_v) begin
@@ -154,6 +155,7 @@ module input_buffer_bit_serial_tb;
         data_in = stored[5];   // DATA_LOAD/write rewrites entry 5 with its own value (no change)
         for (int b = 0; b < BUFFER_DATA_WIDTH; b++) begin
             bit_sel = BUF_BIT_SEL_WIDTH'(b);
+            @(posedge clk);   // data_lanes is registered (1-cycle latency)
             #1;
             if (data_lanes !== '0) ok = 0;
         end

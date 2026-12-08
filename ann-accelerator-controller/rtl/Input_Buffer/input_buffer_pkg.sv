@@ -5,7 +5,8 @@
 // One entry per global input row: entry i feeds row (i % SA_ROWS) of
 // sub-array (i / SA_ROWS) in every PE.  All entries are applied in parallel,
 // bit-serially, one bit-plane at a time, MSB first (b7 -> b0) for every
-// column position (order chosen by the controller via bit_sel).
+// column position (order chosen by the controller via bit_sel), on a
+// registered 256-lane bus (1-cycle latency).
 //------------------------------------------------------------------------------
 
 package input_buffer_pkg;
@@ -27,14 +28,14 @@ package input_buffer_pkg;
     //--------------------------------------------------------------------------
     typedef enum logic [2:0] {
         CTRL_IDLE         = 3'd0,
-        CTRL_DATA_LOAD    = 3'd1,  // Data load (input vector / PROG scratch weight)
-        CTRL_COMPUTE      = 3'd2,  // Compute mode (drives bit-serial lanes)
-        CTRL_RESULT_OUT   = 3'd3,  // Result output
-        CTRL_WEIGHT_READ  = 3'd4   // Weight read (weight programming)
+        CTRL_DATA_LOAD    = 3'd1,  // Data load (INF input vector)
+        CTRL_COMPUTE      = 3'd2,  // Compute mode (drives the bit-serial lanes)
+        CTRL_RESULT_OUT   = 3'd3,  // Controller S_RESULT (lanes off, buf_data readable)
+        CTRL_WEIGHT_READ  = 3'd4   // Byte read on buf_data (not issued by the controller since Rev 6)
     } buffer_ctrl_t;
 
     //--------------------------------------------------------------------------
-    // Weight Storage Organization (scratch weight for PROG/VERIFY)
+    // Two 4-bit weights per byte (legacy PROG scratch; unused since Rev 6)
     //--------------------------------------------------------------------------
     localparam int WEIGHTS_PER_LOC   = BUFFER_DATA_WIDTH / ANN_WEIGHT_WIDTH;  // 2
     localparam int WEIGHT_BITS       = ANN_WEIGHT_WIDTH;                      // 4
