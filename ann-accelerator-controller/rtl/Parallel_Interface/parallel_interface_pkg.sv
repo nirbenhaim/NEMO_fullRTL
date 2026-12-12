@@ -22,7 +22,7 @@ package parallel_interface_pkg;
     } cmd_t;
 
     //--------------------------------------------------------------------------
-    // Host data word = same layout as controller ann_address (ann_arch_pkg)
+    // Host data word layout (ann_arch_pkg)
     //--------------------------------------------------------------------------
     //   host_data[31:24] = data byte (PROG: target weight in [27:24]; READ: expected
     //                      weight in [27:24]; INF: pixel; ERASE: unused)

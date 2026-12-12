@@ -14,7 +14,9 @@ pulse trains required for in-memory computing.
 ## 1. Overview
 
 The design implements a host-driven controller (`ann_controller`) that decodes
-5 commands and drives a Y-Flash array through a 3-bit pulse-mode bus:
+5 commands and drives a Y-Flash array through the WL / BL mux selectors
+(`sel_WL[255:0]`, `sel_BL[255:0]`) and a 3-bit cell mode (`pulses[2:0]` =
+s2 s1 s0, common to every cell):
 
 | Command | Code (`cmd[2:0]`) | Action |
 |---------|-------------------|--------|
@@ -31,7 +33,15 @@ one shared sub-FSM (`PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK →
 PE_COMPLETE`) and differ only in the pulse code and width (`TPROG` / `TERASE`).
 There is no on-chip verify or retry: verification is a host **READ-compare** of
 a single cell. The READ payload's low 4 bits carry the expected weight and the
-controller returns `read_match = (weight_read_data == expected)`.
+controller returns `read_match = (weight_read_data == expected)`. A READ holds
+mode READ until the core answers `op_done` (watchdog `OP_DONE_TIMEOUT`).
+
+Selectors (Rev 8): the core is a 256 × 256 cell array, `sel_WL` bit =
+SA·16 + ROW and `sel_BL` bit = PE·64 + COL. PROG / ERASE / READ select one
+cell (one-hot WL and BL, held for the whole operation; set while the mode is
+still HIZ, released after it). INF puts the current bit-plane of the 256 input
+words on `sel_WL` (row k ← word k, b7 first) and columns k, 16+k, 32+k, 48+k of
+every PE on `sel_BL`; the mode stays INF for the whole sweep.
 
 The system clock `clk` is supplied from an external source (pad / FPGA).
 
@@ -46,12 +56,13 @@ Three RTL blocks compose the system (see `tb/Controller/tb/parallel_interface_co
         │ parallel_interface │  decodes packed host word → data/address/cmd/valid
         └─────────┬──────────┘
                   │ valid, data[7:0], address[15:0] {PE,SA,ROW,COL}, cmd[2:0]
-        ┌─────────▼──────────┐         pulses[2:0], ann_address[31:0]
+        ┌─────────▼──────────┐         pulses[2:0], sel_WL[255:0], sel_BL[255:0]
         │   ann_controller   │ ───────────────────────────────────────►  ANN / Y-Flash core
         │  (main + sub-FSMs) │ ◄─── op_done, weight_read_data[3:0] ───────
         └─────────┬──────────┘
                   │ buf_reg_add/ctrl, buf_read_write, buf_bit_sel, buf_data_out
-        ┌─────────▼──────────┐
+                  │ ▲ data_lanes[255:0] (→ sel_WL during INF)
+        ┌─────────▼─┴────────┐
         │   input_buffer     │  256×8 storage; 256 bit-serial lanes for inference
         └────────────────────┘
 ```
@@ -179,15 +190,16 @@ Architecture (from `ann_arch_pkg`, matches `nemo_top_wrapper.sv` and the
 | `SA_ROWS` × `SA_COLS` | 16 × 64 | Y-Flash sub-array size |
 | `ANN_WEIGHT_WIDTH` | 4 | Weight precision |
 | `ACT_WIDTH` | 8 | INT8 activations, applied bit-serially, MSB first (b7 → b0) per column position |
-| `NUM_COL_POS` / `COL_SEL_WIDTH` | 16 / 4 | Column-mux positions swept per inference; `col_sel` width |
+| `NUM_COL_POS` / `COL_SEL_WIDTH` | 16 / 4 | Column positions swept per inference; `col_sel` width |
+| `NUM_WL` / `NUM_BL` | 256 / 256 | Row / column selectors: WL bit = SA·16 + ROW, BL bit = PE·64 + COL |
 | `WEIGHT_ADDR_WIDTH` | 16 | `{pe[15:14], sa[13:10], row[9:6], col[5:0]}` |
 | `INPUT_VECTOR_LEN` / `BUFFER_SIZE` | 256 | Input-buffer depth = bit-serial lanes (entry i → SA i/16, row i%16) |
 
-Host word / `ann_address` (32 bits): `[31:24]` data byte, `[23:8]` packed
+Host word (32 bits): `[31:24]` data byte, `[23:8]` packed
 address, `[7:0]` reserved (must be 0). The SPI frame adds `cmd[2:0]` below it.
 
 Controller (`controller_pkg` / `ann_controller` parameters). The pulse widths,
-`PULSE_NUM_READ`, `PULSE_NUM_INF`, `PULSE_GAP` and the watchdog timeouts are
+`PULSE_GAP` and the watchdog timeouts are
 exposed as `nemo_top_wrapper` parameters and passed to `ann_controller`. The
 PROG/ERASE pulse count is not a parameter: it is the external `pulse_num[7:0]`
 input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
@@ -196,20 +208,18 @@ input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
 |-----------|-------|---------|
 | `ADDR_WIDTH` | 16 | Must equal `WEIGHT_ADDR_WIDTH` |
 | `WEIGHT_WIDTH` | 4 | Weight width (`weight_read_data`, expected weight in the READ payload) |
-| `TREAD` | 2 | Read pulse width (cycles) |
 | `TPROG` / `TERASE` | 5 / 2 | Program / erase pulse width (placeholders until the width is defined) |
-| `TINF` | 8 | INF pulse width per bit-step (array settle folded into the pulse) |
-| `PULSE_NUM_READ` | 1 | Number of READ bursts |
-| `PULSE_NUM_INF` | 1 | INF pulses per bit-step |
-| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 14 / 8 / 120 | Bit-step (`tree_start` at cycle 8), column boundary and column length (8 × 14 + 8) in cycles |
-| `T_INF_COMPUTE` | 1921 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 120 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, Table 7) |
-| `PULSE_GAP` | 1 | Idle cycles between bursts |
+| `TINF` | 8 | INF plane hold = ADC conversion window per bit-step |
+| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 8 / 13 / 77 | Bit-step (pipelined: `tree_start` in the first cycle of the next window), column boundary (tree tail 4 + shift 1 + activation 2 + write-back 4 + column advance 2) and column length (8 × 8 + 13) in cycles |
+| `T_INF_COMPUTE` | 1233 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 77 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, pipelined in Rev 8) |
+| `PULSE_GAP` | 1 | HIZ cycles between PROG / ERASE pulses |
 | `OP_DONE_TIMEOUT` | 4096 | Max clk cycles waiting for `op_done` before aborting (`op_timeout`) |
 | `COLLECT_TIMEOUT` | 2^20 | Max clk cycles between INF pixel beats before aborting (`op_timeout`) |
 
 Status outputs: `op_timeout` is sticky until the next accepted command;
-`read_data`/`read_match`/`read_done` return the weight sampled at the end of a
-READ and whether it equals the expected weight from the READ payload. In
+`read_data`/`read_match`/`read_done`/`read_addr` return the weight sampled with
+`op_done` at the end of a READ, whether it equals the expected weight from the
+READ payload, and the READ address. In
 `nemo_top_wrapper` the MISO response after a READ is
 `{match, 7'h00, addr[15:0], data[7:0], error, busy, read_valid}`, where `error`
 is `op_timeout` only.

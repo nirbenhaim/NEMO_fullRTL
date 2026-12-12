@@ -6,7 +6,7 @@ PASS: PROG: every pulse 3 cycles wide (3 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 3 cycles (expected N*T + (N-1)*G = 3)
 PASS: PROG: no READ pulse (no verify step)
-PASS: PROG: ann_address = {payload, addr, 0x00} while busy
+PASS: PROG: sel_WL bit 0 / sel_BL bit 0 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
@@ -16,7 +16,7 @@ PASS: PROG: every pulse 3 cycles wide (12 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 18 cycles (expected N*T + (N-1)*G = 18)
 PASS: PROG: no READ pulse (no verify step)
-PASS: PROG: ann_address = {payload, addr, 0x00} while busy
+PASS: PROG: sel_WL bit 255 / sel_BL bit 255 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
@@ -26,7 +26,7 @@ PASS: PROG: every pulse 3 cycles wide (765 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 1273 cycles (expected N*T + (N-1)*G = 1273)
 PASS: PROG: no READ pulse (no verify step)
-PASS: PROG: ann_address = {payload, addr, 0x00} while busy
+PASS: PROG: sel_WL bit 105 / sel_BL bit 85 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
@@ -36,7 +36,7 @@ PASS: ERASE: every pulse 4 cycles wide (4 active cycles)
 PASS: ERASE: 2 HIZ cycles between pulses
 PASS: ERASE: train length 4 cycles (expected N*T + (N-1)*G = 4)
 PASS: ERASE: no READ pulse (no verify step)
-PASS: ERASE: ann_address = {payload, addr, 0x00} while busy
+PASS: ERASE: sel_WL bit 18 / sel_BL bit 131 only, from PE_SELECT on
 PASS: ERASE: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: ERASE: back to S_IDLE, no error
 
@@ -46,7 +46,7 @@ PASS: ERASE: every pulse 4 cycles wide (12 active cycles)
 PASS: ERASE: 2 HIZ cycles between pulses
 PASS: ERASE: train length 16 cycles (expected N*T + (N-1)*G = 16)
 PASS: ERASE: no READ pulse (no verify step)
-PASS: ERASE: ann_address = {payload, addr, 0x00} while busy
+PASS: ERASE: sel_WL bit 132 / sel_BL bit 40 only, from PE_SELECT on
 PASS: ERASE: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: ERASE: back to S_IDLE, no error
 

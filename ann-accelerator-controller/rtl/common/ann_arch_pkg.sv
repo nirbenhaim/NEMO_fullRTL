@@ -84,7 +84,21 @@ package ann_arch_pkg;
     localparam int BIT_SEL_WIDTH    = $clog2(ACT_WIDTH);          // 3
 
     //--------------------------------------------------------------------------
-    // 32-bit word format (host_data from SPI  ==  controller ann_address)
+    // WL / BL mux selectors (Rev 8, "Documentation of changes for NEMO at the
+    // ANN controller level and the wrapper")
+    //--------------------------------------------------------------------------
+    // The core is a 256 x 256 cell array; a cell is chosen by one WL (row) and
+    // one BL (column) selector bit, ordered sequentially:
+    //   sel_WL bit = SA * SA_ROWS + ROW   (SA 0 row 0 -> bit 0 ... SA 15 row 15 -> bit 255)
+    //   sel_BL bit = PE * SA_COLS + COL   (PE 0 col 0 -> bit 0 ... PE 3 col 63 -> bit 255)
+    // The WL index equals the input lane index (word k drives row k in INF).
+    localparam int NUM_WL       = NUM_SA * SA_ROWS;                // 256
+    localparam int NUM_BL       = NUM_PE * SA_COLS;                // 256
+    localparam int WL_IDX_WIDTH = $clog2(NUM_WL);                  // 8
+    localparam int BL_IDX_WIDTH = $clog2(NUM_BL);                  // 8
+
+    //--------------------------------------------------------------------------
+    // 32-bit word format (host_data from SPI)
     //--------------------------------------------------------------------------
     //   [31:24] payload  (weight in [27:24] for PROG, expected weight in [27:24]
     //                     for READ, pixel byte for INF)
@@ -138,6 +152,15 @@ package ann_arch_pkg;
 
     function automatic logic [COL_ID_WIDTH-1:0] get_col_id(input ann_addr_t addr);
         return addr[COL_ID_MSB:COL_ID_LSB];
+    endfunction
+
+    // Selector bit of the cell's WL ({SA, ROW}) and BL ({PE, COL})
+    function automatic logic [WL_IDX_WIDTH-1:0] wl_index(input ann_addr_t addr);
+        return WL_IDX_WIDTH'(int'(get_sa_id(addr)) * SA_ROWS + int'(get_row_id(addr)));
+    endfunction
+
+    function automatic logic [BL_IDX_WIDTH-1:0] bl_index(input ann_addr_t addr);
+        return BL_IDX_WIDTH'(int'(get_pe_id(addr)) * SA_COLS + int'(get_col_id(addr)));
     endfunction
 
     // True when every field indexes an existing PE / SA / row / column

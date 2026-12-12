@@ -1,7 +1,7 @@
 //------------------------------------------------------------------------------
 // Parallel Interface Module
 //------------------------------------------------------------------------------
-// Host presents the same 32-bit layout as ann_address (see ann_arch_pkg):
+// Host presents the 32-bit word layout of ann_arch_pkg:
 //   host_data[31:24] = data byte (PROG: target weight in [27:24]; READ:
 //                      expected weight in [27:24]; INF: pixel; ERASE: unused)
 //   host_data[23:8]  = packed binary {PE, SA, ROW, COL} (ignored for INF)
@@ -28,7 +28,7 @@ module parallel_interface(
     //======================================================================
     // Host Interface
     //======================================================================
-    input  logic [WORD_WIDTH-1:0]        host_data,  // ann_address format
+    input  logic [WORD_WIDTH-1:0]        host_data,  // ann_arch_pkg word format
     input  logic [CMD_WIDTH-1:0]         host_cmd,   // command (HIZ when idle / no transaction)
 
     //======================================================================

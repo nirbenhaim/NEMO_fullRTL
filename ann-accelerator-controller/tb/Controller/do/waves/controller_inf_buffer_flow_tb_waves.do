@@ -17,16 +17,21 @@ add wave -noupdate -radix hex $TB/address
 add wave -noupdate $TB/busy
 add wave -noupdate $TB/op_done
 
-add wave -noupdate -divider {DUT_pulse_mode_ann_core}
+add wave -noupdate -divider {DUT_mode_and_selectors}
 add wave -noupdate -radix binary $TB/pulses
-add wave -noupdate -radix binary $TB/ann_address
+add wave -noupdate -radix hex $TB/sel_WL
+add wave -noupdate -radix hex $TB/sel_BL
 
 add wave -noupdate -divider {DUT_main_FSM}
 add wave -noupdate -radix symbolic $DUT/state
 
-add wave -noupdate -divider {DUT_PROG_pulse_timing_and_LUT}
-add wave -noupdate -radix unsigned $DUT/pulse_cnt
-add wave -noupdate -radix unsigned $DUT/pulse_total
+add wave -noupdate -divider {DUT_inf_sequencer}
+add wave -noupdate -radix unsigned $DUT/col_cnt
+add wave -noupdate -radix unsigned $DUT/step_cnt
+add wave -noupdate -radix unsigned $DUT/inf_cyc
+add wave -noupdate $DUT/inf_bnd
+add wave -noupdate -radix binary $DUT/col_oh
+add wave -noupdate $TB/tree_start
 
 add wave -noupdate -divider {DUT_inf_collect}
 add wave -noupdate -radix unsigned $DUT/pixel_cnt
@@ -42,12 +47,11 @@ add wave -noupdate -radix hex $TB/data_lanes
 add wave -noupdate -radix unsigned $TB/buf_bit_sel
 
 add wave -noupdate -divider {controller_pkg_pulse_params}
-add wave -noupdate -decimal $PKG/pkg_TREAD
-add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_READ
 add wave -noupdate -decimal $PKG/pkg_TPROG
 add wave -noupdate -decimal $PKG/pkg_TERASE
 add wave -noupdate -decimal $PKG/pkg_TINF
-add wave -noupdate -decimal $PKG/pkg_PULSE_NUM_INF
+add wave -noupdate -decimal $PKG/pkg_T_COL_BND
+add wave -noupdate -decimal $PKG/pkg_T_INF_COMPUTE
 
 configure wave -namecolwidth 280
 configure wave -valuecolwidth 100

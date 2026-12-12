@@ -9,23 +9,25 @@
 //   T1  idle state after reset
 //   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63), pulse_num=10:
 //       exactly 10 PROG pulses of TPROG cycles, PULSE_GAP between, no READ
-//       (no verify step, Rev 6) -> cell = 0xA
+//       (no verify step, Rev 6), sel_WL bit 255 / sel_BL bit 255 -> cell = 0xA
 //   T3  PROG via SPI at a second address (PE1 SA2  ROW5  COL7), pulse_num=3
 //   T4  READ-compare via SPI (expected weight in the payload)
+//   T4b READ holds mode READ until op_done (core answers 30 cycles late)
 //   T5  ERASE via SPI, pulse_num=15 (cell 1 cleared, cell 2 untouched)
 //   T5b PROG / ERASE with pulse_num=0 are ignored (no pulse, not busy)
 //   T5c pulse_num is latched at command accept (changing it later has no effect)
 //   T6  frame with non-zero reserved bits is rejected
 //   T7  HIZ frame does nothing
-//   T8  INF (Rev 6 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
-//       MSB-first bit order): start frame + 256 pixel frames over SPI, then
-//       16 column positions x 8 bit-planes, one INF pulse of TINF = 8 cycles
-//       per bit-step.  Checked every array-read cycle: col_sel = column k (held
-//       for 8 planes), planes in the order b7..b0, ann_input_bits = that plane
-//       of every pixel.  Also checked: INF pulse count and width, number and
-//       timing of start / dsa_clear / tree_result_valid / act_start, compute
-//       length 16 x 120 cycles, and all 256 outputs against an independent
-//       reference (LSB-first sum of per-SA 7-bit-clipped tree results).
+//   T8  INF (Rev 8 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
+//       MSB-first bit order, pipelined bit-steps): start frame + 256 pixel
+//       frames over SPI, then 16 column positions x 8 bit-planes of TINF = 8
+//       cycles, mode INF for the whole sweep.  Checked every INF cycle:
+//       sel_BL = columns k, 16+k, 32+k, 48+k of every PE (held for 8 planes,
+//       k+1 in the last T_COL_ADV boundary cycles), sel_WL = plane b7..b0 of
+//       every pixel.  Also checked: one INF run of 16 x 77 cycles, number and
+//       timing of start / dsa_clear / tree_result_valid / act_start, and all
+//       256 outputs against an independent reference (LSB-first sum of per-SA
+//       7-bit-clipped tree results).
 //   T9  irq once per inference, 64-word MISO readback of the 256 outputs,
 //       re-read, and the 2048-bit PISO stream
 //   T10 second INF: result_valid cleared at inf_start, new 256 outputs
@@ -37,20 +39,26 @@
 //   T13 reset during an operation: synchronised release, clean restart
 //   T14 READ result returned on MISO in the frame after the READ
 //   T15 analog core never answers op_done -> watchdog abort, error bit
+//       (PROG and READ)
 //   T16 host stops sending pixels mid-INF -> watchdog abort, error bit
 //   Every test also checks: exactly one controller beat per SPI frame.
+//   Whole run: in PROG / ERASE / READ mode the selectors are one-hot and do
+//   not change; they are set before the mode starts and released after it
+//   ends; they are 0 while the controller is idle.
 //
 // Mock analog core:
-//   op_done          = 1 (core always ready)
-//   PROG pulse       : yf_cell[addr] += 1 per pulse (saturates at 15)
-//   ERASE pulse      : yf_cell[addr] -= 1 per pulse (saturates at 0)
-//   weight_read_data = yf_cell[addr of ann_core_word]
-//   Inference read   : for PE pe, ADC/tree g and column position col_sel, SA s
-//                      returns min(sum_r yf_cell[pe,s,r,g*16+col_sel] *
-//                      ann_input_bits[s*16+r], 127)   (7-bit ADC, unity FS)
+//   cell             = (sel_WL one-hot bit SA*16+ROW, sel_BL one-hot bit PE*64+COL)
+//   op_done          = 1 (core always ready) unless a test clears op_done_en
+//   PROG pulse       : yf_cell[cell] += 1 per pulse (saturates at 15)
+//   ERASE pulse      : yf_cell[cell] -= 1 per pulse (saturates at 0)
+//   weight_read_data = yf_cell[cell]
+//   Inference read   : the ADC holds the code of the last INF cycle (rows =
+//                      sel_WL, column position k = one-hot in sel_BL); for PE
+//                      pe, ADC/tree g, SA s it is min(sum_r
+//                      yf_cell[pe,s,r,g*16+k] * sel_WL[s*16+r], 127)
 //
 // Mock digital datapath (Roman's blocks, behavioural):
-//   adder tree : on 'start' samples the 16 ADC codes of each tree, sums them;
+//   adder tree : on 'start' samples the 16 held ADC codes of each tree, sums them;
 //                tree_result_valid 4 cycles later (TREE_LATENCY)
 //   DSA        : sync clear on dsa_clear; acc <= (acc << 1) + tree on
 //                tree_result_valid (MSB-first accumulation)
@@ -82,8 +90,7 @@ module nemo_top_wrapper_tb;
     localparam int  COLLECT_TO       = 20000;   // > one SPI frame (~390 clk)
 
     localparam int  STEPS_PER_INF    = NUM_COL_POS * ACT_WIDTH;     // 128 bit-steps
-    localparam int  INF_CYC_PER_STEP = TINF * PULSE_NUM_INF;        // 8 INF cycles per bit-step
-    localparam int  READ_CYC_PER_COL = ACT_WIDTH * INF_CYC_PER_STEP; // 64 INF cycles per column
+    localparam int  WIN_CYC_PER_COL  = ACT_WIDTH * TINF;            // 64 plane-window cycles per column
     localparam int  RESULT_WORDS     = OUTPUT_BITS / WORD_WIDTH;    // 64
 
     localparam logic [2:0] P_HIZ   = 3'b000;
@@ -102,16 +109,13 @@ module nemo_top_wrapper_tb;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd1;   // external PROG/ERASE pulse count
 
     logic                          ann_reset;
-    logic [WORD_WIDTH-1:0]         ann_core_word;
+    logic [NUM_WL-1:0]             sel_WL;
+    logic [NUM_BL-1:0]             sel_BL;
     logic [2:0]                    pulses;
-    logic [INPUT_VECTOR_LEN-1:0]   ann_input_bits;
-    logic [COL_SEL_WIDTH-1:0]      col_sel;
     logic                          op_done;
     logic [ANN_WEIGHT_WIDTH-1:0]   weight_read_data;
 
     logic                          dsa_clear, start, act_start;
-    logic [BIT_SEL_WIDTH-1:0]      bit_idx;
-    logic [PE_ID_WIDTH-1:0]        pe_sel;
 
     logic [NUM_TREES-1:0]           tree_result_valid;
     logic [NUM_TREES*ACC_WIDTH-1:0] acc_out;
@@ -128,12 +132,10 @@ module nemo_top_wrapper_tb;
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
-        .ann_reset(ann_reset), .ann_core_word(ann_core_word), .pulses(pulses),
-        .ann_input_bits(ann_input_bits), .col_sel(col_sel),
+        .ann_reset(ann_reset), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
         .op_done(op_done), .weight_read_data(weight_read_data),
         .dsa_clear(dsa_clear), .start(start), .act_start(act_start),
-        .bit_idx(bit_idx), .pe_sel(pe_sel),
-        .host_pe_addr(), .host_col_addr(), .host_cmd(),
+        .host_pe_addr(), .host_col_addr(),
         .tree_result_valid(tree_result_valid), .acc_out(acc_out),
         .act_valid(act_valid), .act_out(act_out)
     );
@@ -143,10 +145,41 @@ module nemo_top_wrapper_tb;
     //--------------------------------------------------------------------------
     logic [ANN_WEIGHT_WIDTH-1:0] yf_cell [0:TOTAL_WEIGHT_LOCATIONS-1];
     logic [ANN_WEIGHT_WIDTH-1:0] yf_save [0:TOTAL_WEIGHT_LOCATIONS-1];   // T8-T10 backdoor load
-    ann_addr_t core_addr;
+    ann_addr_t core_addr;           // cell picked by the one-hot selectors
+    bit        core_sel_ok;         // exactly one WL and one BL selected
 
-    assign core_addr        = word_addr(ann_core_word);
-    bit    op_done_en = 1;          // T15: core stops answering
+    // Index of the lowest set bit (0 if none)
+    function automatic int lsb_idx(input logic [NUM_WL-1:0] v);
+        for (int i = 0; i < NUM_WL; i++) if (v[i]) return i;
+        return 0;
+    endfunction
+
+    // sel_BL during INF at column position k: bits PE*64 + g*16 + k
+    function automatic logic [NUM_BL-1:0] col_pattern(input int k);
+        logic [NUM_BL-1:0] v;
+        v = '0;
+        for (int i = k; i < NUM_BL; i += NUM_COL_POS) v[i] = 1'b1;
+        return v;
+    endfunction
+
+    function automatic logic [NUM_WL-1:0] wl_onehot(input ann_addr_t a);
+        return NUM_WL'(1) << wl_index(a);
+    endfunction
+
+    function automatic logic [NUM_BL-1:0] bl_onehot(input ann_addr_t a);
+        return NUM_BL'(1) << bl_index(a);
+    endfunction
+
+    always_comb begin
+        int wl, bl;
+        wl = lsb_idx(sel_WL);
+        bl = lsb_idx(sel_BL);
+        core_addr   = pack_ann_addr(PE_ID_WIDTH'(bl / SA_COLS), SA_ID_WIDTH'(wl / SA_ROWS),
+                                    ROW_ID_WIDTH'(wl % SA_ROWS), COL_ID_WIDTH'(bl % SA_COLS));
+        core_sel_ok = ($countones(sel_WL) == 1) && ($countones(sel_BL) == 1);
+    end
+
+    bit    op_done_en = 1;          // T4b / T15: core stops answering
     assign op_done          = op_done_en;
     assign weight_read_data = yf_cell[core_addr];
 
@@ -196,6 +229,9 @@ module nemo_top_wrapper_tb;
     logic [TREE_LATENCY-1:0] tree_pipe = '0;
     int                      tree_val [TREE_LATENCY][NUM_TREES];
     logic [ACC_WIDTH-1:0]    acc_m    [NUM_TREES];
+    // ADC sample-and-hold: rows / column position of the last INF cycle
+    logic [NUM_WL-1:0]       adc_wl = '0;
+    int                      adc_k  = 0;
 
     initial for (int t = 0; t < NUM_TREES; t++) acc_m[t] = '0;
 
@@ -207,11 +243,16 @@ module nemo_top_wrapper_tb;
         else if (tree_result_valid[0])
             for (int t = 0; t < NUM_TREES; t++)
                 acc_m[t] <= (acc_m[t] << 1) + ACC_WIDTH'(tree_val[TREE_LATENCY-1][t]);
-        // adder tree: sample on start, result TREE_LATENCY cycles later
+        // adder tree: sample the held ADC codes on start, result TREE_LATENCY cycles later
         for (int s = TREE_LATENCY - 1; s > 0; s--) tree_val[s] = tree_val[s-1];
         if (start)
-            for (int t = 0; t < NUM_TREES; t++) tree_val[0][t] = tree_sum(t, int'(col_sel), ann_input_bits);
+            for (int t = 0; t < NUM_TREES; t++) tree_val[0][t] = tree_sum(t, adc_k, adc_wl);
         tree_pipe <= {tree_pipe[TREE_LATENCY-2:0], start};
+        // ADCs convert while the mode is INF and hold the last code
+        if (pulses == P_INF) begin
+            adc_wl = sel_WL;
+            adc_k  = lsb_idx(sel_BL);
+        end
     end
     assign tree_result_valid = {NUM_TREES{tree_pipe[TREE_LATENCY-1]}};
     always_comb for (int t = 0; t < NUM_TREES; t++) acc_out[t*ACC_WIDTH +: ACC_WIDTH] = acc_m[t];
@@ -328,13 +369,20 @@ module nemo_top_wrapper_tb;
     // PROG-phase observation
     bit          watch_prog = 0;
     ann_addr_t   exp_addr;
-    logic [7:0]  exp_payload;
-    int          prog_word_err = 0, prog_sel_err = 0;
+    int          prog_sel_err = 0;
+
+    // Selector discipline (whole run)
+    logic [NUM_WL-1:0] sel_wl_q = '0;
+    logic [NUM_BL-1:0] sel_bl_q = '0;
+    logic [2:0]        pulses_mq = '0;
+    int          sel_onehot_err = 0, sel_hold_err = 0, sel_setup_err = 0, sel_release_err = 0;
+    int          sel_idle_err = 0;
 
     // INF-phase observation (T8 / T10)
     bit          watch_inf = 0;
-    int          inf_idx = 0;                     // array-read (INF) cycles seen in this inference
-    int          plane_err = 0, col_err = 0, lane_idle_err = 0, inf_addr_err = 0;
+    int          inf_idx = 0;                     // INF-mode cycles seen in this inference
+    int          win_cyc = 0;                     // plane-window cycles
+    int          plane_err = 0, col_err = 0, lane_idle_err = 0;
     int          dsa_clear_ctx_err = 0, inf_start_ctx_err = 0, act_start_ctx_err = 0;
     int          start_ctx_err = 0, col_hold_err = 0;
     int          tv_in_col = 0;
@@ -351,7 +399,7 @@ module nemo_top_wrapper_tb;
         if (pulses !== mon_q) begin
             if (mon_q == P_PROG  && run_len != TPROG)  pw_err++;
             if (mon_q == P_ERASE && run_len != TERASE) pw_err++;
-            if (mon_q == P_INF   && run_len != TINF)   inf_pw_err++;
+            if (mon_q == P_INF   && run_len != T_INF_MODE) inf_pw_err++;
             if ((pulses == P_PROG || pulses == P_ERASE) && mon_q == P_HIZ &&
                 dut.ctrl_busy && hiz_len != PULSE_GAP &&
                 dut.u_ann_controller.pe_left != dut.u_ann_controller.pe_num_reg) gap_err++;
@@ -373,6 +421,23 @@ module nemo_top_wrapper_tb;
             last_read_addr = core_addr;
             last_read_data = weight_read_data;
         end
+        // selectors: one-hot and stable in PROG / ERASE / READ mode, set before
+        // the mode starts, released after it ends, 0 when idle.  Not checked
+        // while reset is asserted: it clears the mode and the selectors at once.
+        if (dut.rst_n_clk) begin
+            bit addr_now, addr_prev, sel_same;
+            addr_now  = (pulses == P_PROG || pulses == P_ERASE || pulses == P_READ);
+            addr_prev = (pulses_mq == P_PROG || pulses_mq == P_ERASE || pulses_mq == P_READ);
+            sel_same  = (sel_WL === sel_wl_q) && (sel_BL === sel_bl_q);
+            if (addr_now && !core_sel_ok)                      sel_onehot_err++;
+            if (addr_now && addr_prev && !sel_same)            sel_hold_err++;
+            if (addr_now && pulses_mq == P_HIZ && !sel_same)   sel_setup_err++;
+            if (addr_prev && pulses == P_HIZ && !sel_same)     sel_release_err++;
+            if (!dut.ctrl_busy && !busy_q && (sel_WL !== '0 || sel_BL !== '0)) sel_idle_err++;
+        end
+        sel_wl_q  = sel_WL;
+        sel_bl_q  = sel_BL;
+        pulses_mq = pulses;
         if (busy_q && !dut.ctrl_busy) ops_done++;
         busy_q = dut.ctrl_busy;
         if (pulses == P_ERASE)     erase_cyc++;
@@ -391,48 +456,48 @@ module nemo_top_wrapper_tb;
         if (pulses == P_INF && t_first_inf == 0) t_first_inf = cyc;
         if (dsa_clear)                             dsa_clear_cnt++;   // counted always (T16)
 
-        // PROG: core word / PE select / row select while pulses are applied
-        if (watch_prog && pulses == P_PROG) begin
-            if (ann_core_word !== pack_ann_word(exp_payload, exp_addr)) prog_word_err++;
-            if (pe_sel !== get_pe_id(exp_addr) ||
-                dut.row_sel_internal !== get_row_id(exp_addr))      prog_sel_err++;
-        end
+        // PROG: the selectors pick exactly the addressed cell while pulses are applied
+        if (watch_prog && pulses == P_PROG)
+            if (sel_WL !== wl_onehot(exp_addr) || sel_BL !== bl_onehot(exp_addr)) prog_sel_err++;
 
         // INF: column sweep, MSB-first planes, datapath strobes
         if (watch_inf) begin
-            // INF carries no address: PE/SA/ROW/COL = 0 toward the core while busy
-            if (dut.ctrl_busy && (core_addr !== '0 || pe_sel !== '0 || dut.row_sel_internal !== '0))
-                inf_addr_err++;
             if (pulses == P_INF) begin
-                int k, b;
-                k = inf_idx / READ_CYC_PER_COL;                          // column position
-                b = (ACT_WIDTH - 1) - (inf_idx / INF_CYC_PER_STEP) % ACT_WIDTH;   // MSB first
-                if (col_sel !== COL_SEL_WIDTH'(k)) col_err++;
-                if (bit_idx !== BIT_SEL_WIDTH'(b) || ann_input_bits !== plane_of(b)) begin
-                    plane_err++;
-                    if (plane_err <= 4)
-                        $display("  [col %0d plane %0d] bit_idx=%0d col_sel=%0d lanes mismatch=%0b",
-                                 k, b, bit_idx, col_sel, ann_input_bits !== plane_of(b));
+                int k, c, b, kc;
+                k  = inf_idx / T_INF_COLUMN;                             // column position
+                c  = inf_idx % T_INF_COLUMN;                             // cycle in the column
+                // columns k (k+1 in the last T_COL_ADV boundary cycles) of every group / PE
+                kc = (c >= T_INF_COLUMN - T_COL_ADV && k < NUM_COL_POS - 1) ? k + 1 : k;
+                if (sel_BL !== col_pattern(kc)) col_err++;
+                if (c < WIN_CYC_PER_COL) begin                           // plane window
+                    b = (ACT_WIDTH - 1) - c / TINF;                      // MSB first
+                    if (sel_WL !== plane_of(b)) begin
+                        plane_err++;
+                        if (plane_err <= 4)
+                            $display("  [col %0d plane %0d cyc %0d] sel_WL mismatch", k, b, c);
+                    end
+                    win_cyc++;
                 end
-                // dsa_clear exactly in the first array-read cycle of each column
-                if (dsa_clear !== ((inf_idx % READ_CYC_PER_COL) == 0)) dsa_clear_ctx_err++;
+                // dsa_clear in the first cycle of each column; start in the
+                // first cycle after each plane window
+                if (dsa_clear !== (c == 0)) dsa_clear_ctx_err++;
+                if (start !== (c >= TINF && c <= WIN_CYC_PER_COL && c % TINF == 0)) start_ctx_err++;
                 inf_idx++;
             end else begin
                 if (dsa_clear) dsa_clear_ctx_err++;
-                if (!dut.ctrl_busy && ann_input_bits !== '0) lane_idle_err++;
+                if (start)     start_ctx_err++;
+                if (!dut.ctrl_busy && sel_WL !== '0) lane_idle_err++;
             end
-            // col_sel moves only between columns, by +1
-            if (col_sel !== col_q) begin
+            // column position moves only between columns, by +1
+            if (dut.ctrl_col_sel !== col_q) begin
                 col_changes++;
-                if (col_sel !== col_q + 1'b1 && col_sel !== '0) col_hold_err++;
-                col_q = col_sel;
+                if (dut.ctrl_col_sel !== col_q + 1'b1 && dut.ctrl_col_sel !== '0) col_hold_err++;
+                col_q = dut.ctrl_col_sel;
             end
             if (dsa_clear) tv_in_col = 0;
             if (start) begin
                 if (start_cnt == 0) t_first_start = cyc;
                 start_cnt++;
-                // start in the cycle right after the last conversion cycle
-                if (pulses !== P_HIZ || dut.u_ann_controller.inf_cyc != INF_TREE_START_CYC) start_ctx_err++;
             end
             if (tree_result_valid[0]) begin
                 tv_cnt++;
@@ -456,8 +521,8 @@ module nemo_top_wrapper_tb;
 
     task automatic clear_inf_monitor();
         dsa_clear_cnt = 0; act_start_cnt = 0; compute_done_cnt = 0; inf_start_cnt = 0;
-        start_cnt = 0; tv_cnt = 0; t_first_inf = 0; inf_idx = 0;
-        plane_err = 0; col_err = 0; lane_idle_err = 0; inf_addr_err = 0;
+        start_cnt = 0; tv_cnt = 0; t_first_inf = 0; inf_idx = 0; win_cyc = 0;
+        plane_err = 0; col_err = 0; lane_idle_err = 0;
         dsa_clear_ctx_err = 0; inf_start_ctx_err = 0; act_start_ctx_err = 0;
         start_ctx_err = 0; col_hold_err = 0; col_changes = 0; col_q = '0;
         tv_in_col = 0; inf_pulses = 0; inf_pw_err = 0;
@@ -467,23 +532,22 @@ module nemo_top_wrapper_tb;
     task automatic check_inference(input string tag);
         check(inf_start_cnt == 1 && inf_start_ctx_err == 0,
               $sformatf("%s: inf_start once, at acceptance of pixel 255", tag));
-        check(inf_idx == NUM_COL_POS * READ_CYC_PER_COL,
-              $sformatf("%s: %0d array-read (INF) cycles = 16 columns x 8 planes x %0d", tag, inf_idx, TINF));
-        check(inf_pulses == STEPS_PER_INF * PULSE_NUM_INF && inf_pw_err == 0,
-              $sformatf("%s: %0d INF pulses (one per bit-step), each %0d cycles wide", tag, inf_pulses, TINF));
-        check(col_err == 0,      $sformatf("%s: col_sel = column k during all 8 planes of column k", tag));
-        check(plane_err == 0,    $sformatf("%s: planes MSB first (b7..b0) per column, lanes = that bit of every pixel", tag));
+        check(inf_pulses == 1 && inf_pw_err == 0 && inf_idx == T_INF_MODE,
+              $sformatf("%s: mode INF held for the whole sweep: one run of %0d cycles (16 x %0d)", tag,
+                        inf_idx, T_INF_COLUMN));
+        check(win_cyc == NUM_COL_POS * WIN_CYC_PER_COL,
+              $sformatf("%s: %0d plane-window cycles = 16 columns x 8 planes x %0d", tag, win_cyc, TINF));
+        check(col_err == 0,      $sformatf("%s: sel_BL = columns k, 16+k, 32+k, 48+k of every PE for column k", tag));
+        check(plane_err == 0,    $sformatf("%s: sel_WL = planes b7..b0 per column, row k = that bit of word k", tag));
         check(col_hold_err == 0 && col_changes == NUM_COL_POS,
-              $sformatf("%s: col_sel advanced 0 -> 15 in steps of 1 (%0d changes incl. return to 0)", tag, col_changes));
-        check(lane_idle_err == 0, $sformatf("%s: ann_input_bits = 0 outside the inference", tag));
-        check(inf_addr_err == 0,  $sformatf("%s: no address toward the core (PE/SA/ROW/COL, pe_sel, row_sel = 0) during INF", tag));
+              $sformatf("%s: column position advanced 0 -> 15 in steps of 1 (%0d changes incl. return to 0)", tag, col_changes));
+        check(lane_idle_err == 0, $sformatf("%s: sel_WL = 0 outside the inference", tag));
         check(dsa_clear_cnt == NUM_COL_POS && dsa_clear_ctx_err == 0,
               $sformatf("%s: dsa_clear %0d times, each in the first array-read cycle of a column", tag, dsa_clear_cnt));
         check(start_cnt == STEPS_PER_INF && start_ctx_err == 0,
-              $sformatf("%s: start %0d times (one per bit-step), each at bit-step cycle %0d", tag, start_cnt,
-                        INF_TREE_START_CYC));
+              $sformatf("%s: start %0d times, each in the first cycle after a plane window", tag, start_cnt));
         check(t_first_start - t_first_inf == INF_TREE_START_CYC,
-              $sformatf("%s: first start %0d cycles after the first plane (= INF pulse width %0d)", tag,
+              $sformatf("%s: first start %0d cycles after the first plane (= window %0d)", tag,
                         t_first_start - t_first_inf, TINF));
         check(tv_cnt == STEPS_PER_INF, $sformatf("%s: %0d tree results", tag, tv_cnt));
         check(act_start_cnt == NUM_COL_POS && act_start_ctx_err == 0,
@@ -623,10 +687,9 @@ module nemo_top_wrapper_tb;
 
         //---------------------------------------------------------------- T1
         $display("\n[T1] Idle after reset");
-        check(ann_core_word === '0,   "ann_core_word = 0 in idle");
-        check(pulses === P_HIZ,       "pulses = HIZ in idle");
-        check(ann_input_bits === '0,  "ann_input_bits = 0 in idle");
-        check(col_sel === '0,         "col_sel = 0 in idle");
+        check(pulses === P_HIZ,       "pulses (s2 s1 s0) = HIZ in idle");
+        check(sel_WL === '0,          "sel_WL = 0 in idle");
+        check(sel_BL === '0,          "sel_BL = 0 in idle");
         check(!dut.ctrl_busy,         "controller not busy");
         check(dsa_clear === 0 && start === 0 && act_start === 0, "datapath strobes low");
 
@@ -634,8 +697,8 @@ module nemo_top_wrapper_tb;
         $display("\n[T2] PROG over SPI: PE3 SA15 ROW15 COL63, pulse_num = 10 (addr 0x%04h)", a1);
         beats0 = ctrl_beats; frames0 = host_frames; p0 = prog_cyc; r0 = read_cyc;
         pp0 = prog_pulses; pw_err = 0; gap_err = 0;
-        exp_addr = a1; exp_payload = 8'h00; watch_prog = 1;
-        prog_word_err = 0; prog_sel_err = 0;
+        exp_addr = a1; watch_prog = 1;
+        prog_sel_err = 0;
         ops0 = ops_done;
         pulse_num = 8'd10;
         spi_send(build_host_ann_word(8'h00, a1), CMD_PROG);
@@ -648,15 +711,14 @@ module nemo_top_wrapper_tb;
               $sformatf("each PROG pulse %0d cycles (%0d PROG cycles)", TPROG, prog_cyc - p0));
         check(gap_err == 0,               $sformatf("%0d HIZ cycle(s) between PROG pulses", PULSE_GAP));
         check(read_cyc == r0,             "no READ pulses: PROG has no verify step");
-        check(prog_word_err == 0,         "ann_core_word = {payload, addr, 0x00} during PROG");
-        check(prog_sel_err == 0,          "pe_sel = 3 and row_sel = 15 during PROG");
+        check(prog_sel_err == 0,          "during PROG only sel_WL[255] (SA15 ROW15) and sel_BL[255] (PE3 COL63)");
         check(yf_cell[a1] == 4'hA,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0xA)", a1, yf_cell[a1]));
 
         //---------------------------------------------------------------- T3
         $display("\n[T3] PROG over SPI: PE1 SA2 ROW5 COL7, pulse_num = 3 (addr 0x%04h)", a2);
         beats0 = ctrl_beats; pp0 = prog_pulses;
-        exp_addr = a2; exp_payload = 8'h00; watch_prog = 1;
-        prog_word_err = 0; prog_sel_err = 0;
+        exp_addr = a2; watch_prog = 1;
+        prog_sel_err = 0;
         ops0 = ops_done;
         pulse_num = 8'd3;
         spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
@@ -664,8 +726,7 @@ module nemo_top_wrapper_tb;
         watch_prog = 0;
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
         check(prog_pulses - pp0 == 3,     $sformatf("%0d PROG pulses (pulse_num = 3)", prog_pulses - pp0));
-        check(prog_word_err == 0,         "ann_core_word = {payload, addr, 0x00} during PROG");
-        check(prog_sel_err == 0,          "pe_sel = 1 and row_sel = 5 during PROG");
+        check(prog_sel_err == 0,          "during PROG only sel_WL[37] (SA2 ROW5) and sel_BL[71] (PE1 COL7)");
         check(yf_cell[a2] == 4'h3,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0x3)", a2, yf_cell[a2]));
         check(yf_cell[a1] == 4'hA,           "first cell unchanged");
 
@@ -679,9 +740,27 @@ module nemo_top_wrapper_tb;
         check(last_read_addr === a1, $sformatf("READ addressed 0x%04h on the core bus", last_read_addr));
         check(last_read_data === 4'hA, $sformatf("mock ADC returned 0x%0h for that cell (expected 0xA)", last_read_data));
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
-        check(read_cyc - r0 == TREAD * PULSE_NUM_READ,
-              $sformatf("READ pulses applied (%0d cycles)", read_cyc - r0));
+        check(read_cyc - r0 == 1,
+              $sformatf("READ mode %0d cycle(s): ends with op_done (already high)", read_cyc - r0));
         check(dut.ctrl_read_match === 1'b1, "read_match = 1 (cell 0xA = expected 0xA)");
+
+        //---------------------------------------------------------------- T4b
+        $display("\n[T4b] READ holds mode READ until op_done (core answers 30 cycles late)");
+        r0 = read_cyc; ops0 = ops_done;
+        op_done_en = 0;
+        fork
+            spi_send(build_host_ann_word(8'h03, a2), CMD_READ);
+            begin
+                wait (pulses === P_READ);
+                idle_cycles(30);
+                check(pulses === P_READ && dut.ctrl_busy, "after 30 cycles without op_done: still READ");
+                #1ns op_done_en = 1;
+            end
+        join
+        wait_op_done("READ with late op_done", ops0);
+        check(read_cyc - r0 == 31, $sformatf("READ mode %0d cycles (30 waiting + 1 with op_done)", read_cyc - r0));
+        check(dut.ctrl_read_match === 1'b1 && dut.ctrl_read_data === 4'h3 && !dut.ctrl_op_timeout,
+              "weight sampled with op_done: 0x3, match, no timeout");
 
         //---------------------------------------------------------------- T5
         $display("\n[T5] ERASE over SPI at addr 0x%04h, pulse_num = 15", a1);
@@ -781,8 +860,8 @@ module nemo_top_wrapper_tb;
             check(buf_err == 0, $sformatf("all %0d input-buffer entries hold their pixel (%0d errors)",
                                           INPUT_VECTOR_LEN, buf_err));
         end
-        check(inf_cyc - i0 == NUM_COL_POS * READ_CYC_PER_COL,
-              $sformatf("INF pulses for %0d cycles (expected %0d)", inf_cyc - i0, NUM_COL_POS * READ_CYC_PER_COL));
+        check(inf_cyc - i0 == T_INF_MODE,
+              $sformatf("mode INF for %0d cycles (expected %0d)", inf_cyc - i0, T_INF_MODE));
         check_inference("INF #1");
         check(!dut.ctrl_busy,             "controller back to idle");
 
@@ -964,6 +1043,13 @@ module nemo_top_wrapper_tb;
         spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
         wait_op_done("PROG after op_done restored", ops0);
         check(!dut.ctrl_op_timeout && yf_cell[a3] == 4'hD, "next PROG (1 pulse) works and clears the error (0xC -> 0xD)");
+        op_done_en = 0;
+        ops0 = ops_done; r0 = read_cyc;
+        spi_send(build_host_ann_word(8'h0D, a3), CMD_READ);
+        wait_op_done("READ without op_done (must terminate)", ops0);
+        check(dut.ctrl_op_timeout === 1'b1, "READ watchdog: op_timeout set");
+        check(read_cyc - r0 == OP_DONE_TO, $sformatf("READ mode held %0d cycles until the watchdog", read_cyc - r0));
+        op_done_en = 1;
 
         //---------------------------------------------------------------- T16
         $display("\n[T16] Host stops after 10 pixels -> watchdog after %0d idle cycles", COLLECT_TO);
@@ -984,6 +1070,11 @@ module nemo_top_wrapper_tb;
 
         //---------------------------------------------------------------- end
         check(ann_reset_seen == 0, "ann_reset never asserted");
+        check(sel_onehot_err == 0, "PROG / ERASE / READ mode: exactly one WL and one BL selected");
+        check(sel_hold_err == 0,   "selectors constant while PROG / ERASE / READ mode is on");
+        check(sel_setup_err == 0,  "selectors set before PROG / ERASE / READ mode starts");
+        check(sel_release_err == 0,"selectors released only after PROG / ERASE / READ mode ends");
+        check(sel_idle_err == 0,   "selectors 0 while the controller is idle");
 
         $display("\n==============================================================");
         $display(" SUMMARY: %0d passed, %0d failed", n_pass, n_fail);

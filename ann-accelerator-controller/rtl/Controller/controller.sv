@@ -1,28 +1,40 @@
 //------------------------------------------------------------------------------
-// ANN Controller  (Rev 7)
+// ANN Controller  (Rev 8)
 //------------------------------------------------------------------------------
 // PROG  : S_IDLE --PROG-->  S_PROGRAM (HIZ -> SELECT -> pulse_num PROG pulses
 //                                      -> WAIT_ACK -> COMPLETE) -> S_IDLE
 // ERASE : S_IDLE --ERASE--> S_ERASE   (same sequence, ERASE pulses)  -> S_IDLE
 //         The pulse count comes from the external pulse_num input, latched
 //         when the command is accepted; pulse_num = 0 -> command ignored.
-//         No verify step, no LUT, no retries (Rev 6).
-// READ  : S_IDLE --READ-->  S_READ (TREAD x PULSE_NUM_READ read train)
-//         -> S_IDLE.  The read weight is compared with the expected weight in
-//         the READ payload (low WEIGHT_WIDTH bits) -> read_match.  This is the
-//         verification step: the host programs, then READ-compares.
-// INF   : S_IDLE --INF--> S_COLLECT_DATA (256 pixels -> input buffer,
-//                                          pixel k -> entry / row k, in order)
+// READ  : S_IDLE --READ-->  S_READ (1 setup cycle, then mode READ until
+//         op_done) -> S_IDLE.  The weight is sampled with op_done and compared
+//         with the expected weight in the READ payload -> read_match.
+// INF   : S_IDLE --INF--> S_COLLECT_DATA (256 words -> input buffer,
+//                                          word k -> entry / row k, in order)
 //         -> S_COMPUTE (1 lane preload + column x bit-plane sweep,
-//                       T_INF_COMPUTE = 1921 cycles)
+//                       T_INF_COMPUTE = 1233 cycles, mode INF throughout)
 //         -> S_RESULT -> S_IDLE
-//         INF has no address (Rev 7): every word drives its row in all PEs
-//         and all columns; ann_address[23:8] = 0 in the INF states.
-// S_COMPUTE follows NEMO CS-IMC Architecture Brief Rev. 1.0 §6.2-6.3 with the
-// bit order MSB first (2026-11-18): for each column position k = 0..15 the
-// column mux (col_sel = k) is held while planes b7..b0 are applied.  Each
-// bit-step starts with PULSE_NUM_INF (=1) INF pulse(s) of TINF (=8) cycles
-// (Rev 6), then the adder tree samples; see controller_pkg.
+//
+// Rev 8 (Documentation of changes for NEMO at the ANN controller level and
+// the wrapper):
+//   - The analog core is driven by two 256-bit selector buses and the mode:
+//       sel_WL[255:0]  row selectors,    bit = SA*16 + ROW
+//       sel_BL[255:0]  column selectors, bit = PE*64 + COL
+//       pulses[2:0]    mode = s2 s1 s0, common to every cell
+//     PROG / ERASE / READ: one-hot sel_WL / sel_BL at the cell address, held
+//     for the whole operation.  INF: sel_WL = the current bit-plane of the
+//     256 input words (row k <- word k, b7 first), sel_BL = columns k, 16+k,
+//     32+k, 48+k of every PE (k = column position).
+//     ann_address (packed address word) is removed.
+//   - READ holds mode READ until op_done (TREAD / PULSE_NUM_READ removed).
+//   - INF holds mode INF for the whole sweep; bit-steps are pipelined: each
+//     plane is held TINF = 8 cycles (ADC conversion) and the adder tree /
+//     DSA of a plane overlap the next plane's conversion (PULSE_NUM_INF
+//     removed).  See controller_pkg for the schedule.
+//
+// Glitch rules for the selectors: they change only while the mode is HIZ
+// (PROG / ERASE / READ set-up and release), or come straight from flops (INF
+// rows = registered input lanes, INF columns = registered one-hot).
 //------------------------------------------------------------------------------
 
 
@@ -42,13 +54,10 @@ module ann_controller #(
     parameter int OP_DONE_TIMEOUT = controller_pkg::DEFAULT_OP_DONE_TIMEOUT,  // wait for op_done
     parameter int COLLECT_TIMEOUT = controller_pkg::DEFAULT_COLLECT_TIMEOUT,  // gap between pixel beats
     // Pulse generation configuration (widths in clk cycles)
-    parameter int TREAD          = controller_pkg::TREAD,
     parameter int TPROG          = controller_pkg::TPROG,     // PROG pulse width (placeholder)
     parameter int TERASE         = controller_pkg::TERASE,    // ERASE pulse width (placeholder)
-    parameter int TINF           = controller_pkg::TINF,      // INF pulse width per bit-step (8)
-    parameter int PULSE_GAP      = controller_pkg::PULSE_GAP,
-    parameter int PULSE_NUM_READ = controller_pkg::PULSE_NUM_READ,
-    parameter int PULSE_NUM_INF  = controller_pkg::PULSE_NUM_INF   // INF pulses per bit-step (1)
+    parameter int TINF           = controller_pkg::TINF,      // INF plane hold / ADC conversion window (8)
+    parameter int PULSE_GAP      = controller_pkg::PULSE_GAP  // HIZ cycles between PROG / ERASE pulses
 ) (
     //======================================================================
     // Global
@@ -62,7 +71,7 @@ module ann_controller #(
     input  logic                          valid,     // One-cycle strobe: new command/data beat
     input  logic [ACT_WIDTH-1:0]          data,      // data byte from parallel interface
     input  logic [ADDR_WIDTH-1:0]         address,   // packed {PE,SA,ROW,COL} from parallel interface
-    input  logic [CMD_WIDTH-1:0]          cmd,       // Command from parallel interface
+    input  logic [CMD_WIDTH-1:0]          cmd,       // host_cmd (mode) from parallel interface
 
     //======================================================================
     // External PROG/ERASE pulse count (pad / FPGA), latched on command accept
@@ -72,21 +81,15 @@ module ann_controller #(
     //======================================================================
     // Controller <-> ANN Core
     //======================================================================
-    // ann_address (ann_arch_pkg word format, same as host word):
-    //   [31:24] data byte: host payload for PROG/ERASE/READ, pixel in
-    //           S_COLLECT_DATA, 0 in S_COMPUTE / S_RESULT / S_IDLE
-    //   [23:8]  packed binary {PE[1:0], SA[3:0], ROW[3:0], COL[5:0]} for
-    //           PROG/ERASE/READ; 0 during INF (all PEs, rows from the lanes)
-    //   [7:0]   reserved (0)
-    // pulses: operation / pulse mode toward core (READ/PROG/ERASE/INF)
-    //======================================================================
     output logic                          ann_reset,
-    // Core handshake: advances PE_SELECT -> PE_PULSE and PE_WAIT_ACK -> PE_COMPLETE
+    // Core handshake: PE_SELECT -> PE_PULSE, PE_WAIT_ACK -> PE_COMPLETE,
+    // and the end of a READ
     input  logic                          op_done,
-    output logic [WORD_WIDTH-1:0]         ann_address,
-    output logic [2:0]                    pulses,
+    output logic [NUM_WL-1:0]             sel_WL,    // row selectors,    bit = SA*16 + ROW
+    output logic [NUM_BL-1:0]             sel_BL,    // column selectors, bit = PE*64 + COL
+    output logic [2:0]                    pulses,    // cell mode s2 s1 s0 (pulses[0] = s0)
 
-    // Weight read from the addressed cell (sampled at the end of a READ)
+    // Weight read from the addressed cell (sampled with op_done in a READ)
     input  logic [WEIGHT_WIDTH-1:0]       weight_read_data,
 
     //======================================================================
@@ -99,6 +102,7 @@ module ann_controller #(
     output logic [BUFFER_DATA_WIDTH-1:0]  buf_data_out,     // pixel for buffer write (from parallel interface)
     input  logic                          buf_ready,
     input  logic [BUFFER_DATA_WIDTH-1:0]  buf_data,         // Data from input buffer (unused by the controller)
+    input  logic [NUM_DATA_LINES-1:0]     buf_lanes,        // registered bit-plane lanes (0 outside CTRL_COMPUTE) -> sel_WL
 
     //======================================================================
     // Controller -> Digital datapath (adder tree / DSA / ReLU)
@@ -106,7 +110,7 @@ module ann_controller #(
     output logic                          inf_start,        // 1-cycle: last pixel accepted (a new inference starts)
     output logic                          dsa_clear,        // 1-cycle: first cycle of each column position (16 per inference)
     output logic                          tree_start,       // 1-cycle per bit-step: ADC codes valid, adder tree samples
-    output logic [COL_SEL_WIDTH-1:0]      col_sel,          // column-mux select, common to all muxes; held for 8 planes
+    output logic [COL_SEL_WIDTH-1:0]      col_sel,          // column position k (registered, = the one-hot on sel_BL)
     output logic                          compute_done,     // 1-cycle: last cycle of the last column (COMPUTE -> RESULT)
 
     //======================================================================
@@ -120,6 +124,7 @@ module ann_controller #(
     output logic [WEIGHT_WIDTH-1:0]       read_data,        // weight sampled at the end of the last READ
     output logic                          read_match,       // read_data == expected weight (READ payload)
     output logic                          read_done,        // 1-cycle: read_data / read_match updated (end of S_READ)
+    output logic [ADDR_WIDTH-1:0]         read_addr,        // address of the current / last command (valid with read_done)
 
     //======================================================================
     // Status to higher-level
@@ -130,13 +135,13 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     // Derived timing
     //--------------------------------------------------------------------------
-    localparam int CTRL_PULSE_TOTAL_READ = pulse_train_total(TREAD, PULSE_NUM_READ, PULSE_GAP);
-
-    // INF: pulse window + tree / shift / drive per bit-step
-    localparam int INF_READ_CYCLES = pulse_train_total(TINF, PULSE_NUM_INF, PULSE_GAP);
-    localparam int INF_STEP_CYCLES = INF_READ_CYCLES + T_INF_TREE + T_INF_SHIFT + T_INF_DRIVE;
-    localparam int INF_CYC_PARAM_WIDTH =
-        $clog2((INF_STEP_CYCLES > T_COL_BND) ? INF_STEP_CYCLES : T_COL_BND);
+    // INF: a bit-step is the TINF-cycle plane window; the column boundary
+    // holds the tree tail, activation, write-back and column advance.
+    localparam int INF_STEP_CYCLES = TINF;
+    localparam int INF_CYC_MAX     = (INF_STEP_CYCLES > T_COL_BND) ? INF_STEP_CYCLES : T_COL_BND;
+    localparam int INF_CYC_PARAM_WIDTH = $clog2(INF_CYC_MAX + 1);
+    // First boundary cycle that shows column k+1 on the column selectors
+    localparam int BND_ADV_CYC     = T_COL_BND - T_COL_ADV;
 
     // PROG/ERASE: one pulse period = width + gap
     localparam int T_PE_MAX     = (TPROG > TERASE) ? TPROG : TERASE;
@@ -151,13 +156,13 @@ module ann_controller #(
                    ADDR_WIDTH, WEIGHT_ADDR_WIDTH);
         if (WEIGHT_WIDTH < 1 || WEIGHT_WIDTH > ACT_WIDTH)
             $fatal(1, "ann_controller: WEIGHT_WIDTH (%0d) must be 1..%0d", WEIGHT_WIDTH, ACT_WIDTH);
-        if (TREAD < 1 || TPROG < 1 || TERASE < 1 || TINF < 1 ||
-            PULSE_NUM_READ < 1 || PULSE_NUM_INF < 1 || PULSE_GAP < 0)
-            $fatal(1, "ann_controller: pulse widths/counts must be positive and PULSE_GAP non-negative");
-        if (INF_STEP_CYCLES - 2 < INF_READ_CYCLES)
-            $fatal(1, "ann_controller: bit-step too short to select the next plane after the INF pulse");
-        if (CTRL_PULSE_TOTAL_READ > 255)
-            $fatal(1, "ann_controller: READ pulse train must fit the 8-bit pulse counter");
+        if (TPROG < 1 || TERASE < 1 || TINF < 1 || PULSE_GAP < 0)
+            $fatal(1, "ann_controller: pulse widths must be positive and PULSE_GAP non-negative");
+        if (NUM_DATA_LINES != NUM_WL)
+            $fatal(1, "ann_controller: input lanes (%0d) must equal the WL selectors (%0d)",
+                   NUM_DATA_LINES, NUM_WL);
+        if (BND_ADV_CYC <= T_INF_TREE + T_INF_SHIFT)
+            $fatal(1, "ann_controller: the column must not advance before the last tree result");
     end
 
     //--------------------------------------------------------------------------
@@ -193,7 +198,7 @@ module ann_controller #(
     // Data collection tracking for INF
     //--------------------------------------------------------------------------
     // INF: one start beat (S_IDLE) followed by INPUT_VECTOR_LEN pixel beats;
-    // pixel k is written to input-buffer entry k (= SA k/SA_ROWS, row k%SA_ROWS).
+    // pixel k is written to input-buffer entry k (= row k = sel_WL bit k).
     logic [BUFFER_ADDR_WIDTH-1:0] pixel_cnt;   // next input-buffer entry (0..INPUT_VECTOR_LEN-1)
     logic                         last_pixel;  // pixel_cnt points at the last entry
 
@@ -209,14 +214,13 @@ module ann_controller #(
     logic                           inf_pre;     // 1 = lane-register preload (first S_COMPUTE cycle)
 
     logic [BUF_BIT_SEL_WIDTH-1:0] cur_plane;     // plane of the current bit-step
-    logic [BUF_BIT_SEL_WIDTH-1:0] next_plane;    // plane selected in the last two cycles of the bit-step
+    logic [BUF_BIT_SEL_WIDTH-1:0] next_plane;    // plane selected in the last cycle of the bit-step
     logic                         in_compute;
-    logic                         step_last;     // last cycle of a bit-step
-    logic                         plane_adv;     // last two cycles of a bit-step: select the next plane
+    logic                         step_last;     // last cycle of a bit-step (selects the next plane)
     logic                         bnd_last;      // last cycle of a column boundary
     logic                         col_last;      // current column is the last one
     logic                         compute_last;  // last cycle of S_COMPUTE
-    logic                         inf_read;      // INF pulse on (array being read)
+    logic                         inf_on;        // mode INF (whole sweep after the preload)
 
     localparam logic [BUF_BIT_SEL_WIDTH-1:0] PLANE_MSB = BUF_BIT_SEL_WIDTH'(ACT_WIDTH - 1);
 
@@ -225,23 +229,21 @@ module ann_controller #(
     assign next_plane   = (step_cnt == PLANE_MSB) ? PLANE_MSB            // after b0: b7 of the next column
                                                   : cur_plane - 1'b1;
     assign step_last    = !inf_pre && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 1));
-    assign plane_adv    = !inf_pre && !inf_bnd && (inf_cyc >= INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 2));
     assign bnd_last     = !inf_pre &&  inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(T_COL_BND - 1));
     assign col_last     = (col_cnt == COL_SEL_WIDTH'(NUM_COL_POS - 1));
     assign compute_last = in_compute && bnd_last && col_last;
-    assign inf_read     = in_compute && !inf_pre && !inf_bnd &&
-                          pulse_train_active(int'(inf_cyc), TINF, PULSE_NUM_INF, PULSE_GAP);
+    assign inf_on       = in_compute && !inf_pre;
 
     //--------------------------------------------------------------------------
-    // READ pulse train
+    // READ: one set-up cycle (selectors settle, mode HIZ), then mode READ
+    // until op_done
     //--------------------------------------------------------------------------
-    logic [7:0] pulse_cnt;     // cycle within the READ train
-    logic       read_last;     // last cycle of the READ train
-    logic       rd_on;
+    logic rd_go;       // past the set-up cycle of S_READ
+    logic rd_on;       // mode READ
+    logic read_last;   // op_done while READ is on: last cycle of the READ
 
-    assign read_last = (state == S_READ) && (pulse_cnt == 8'(CTRL_PULSE_TOTAL_READ - 1));
-    assign rd_on     = (state == S_READ) &&
-                       pulse_train_active(int'(pulse_cnt), TREAD, PULSE_NUM_READ, PULSE_GAP);
+    assign rd_on     = (state == S_READ) && rd_go;
+    assign read_last = rd_on && op_done;
 
     //--------------------------------------------------------------------------
     // PROG / ERASE pulse train: pe_num_reg pulses of T_pe cycles, PULSE_GAP
@@ -263,23 +265,7 @@ module ann_controller #(
                            (pe_left == PULSE_NUM_WIDTH'(1)) && (pe_cyc == pe_width - 1'b1);
 
     //--------------------------------------------------------------------------
-    // Packed ANN core bus: host data byte + packed binary address
-    //--------------------------------------------------------------------------
-    // INF carries no address: every word drives its row in all PEs / SAs and
-    // all columns (col_sel sweep), and the row is set by its position in the
-    // input buffer (pixel_cnt).  The PE/SA/ROW/COL fields are therefore 0 in
-    // S_COLLECT_DATA / S_COMPUTE / S_RESULT; pulses = INF alone tells the core
-    // to run all PEs on ann_input_bits.
-    always_comb begin
-        unique case (state)
-            S_PROGRAM, S_ERASE, S_READ: ann_address = pack_ann_word(data_reg, address_reg);
-            S_COLLECT_DATA:             ann_address = pack_ann_word(data, '0);   // current pixel, no address
-            default:                    ann_address = '0;                        // IDLE, COMPUTE, RESULT
-        endcase
-    end
-
-    //--------------------------------------------------------------------------
-    // 3-bit pulse output to the ANN core (active code only while a pulse is on)
+    // Cell mode s2 s1 s0 ('pulses'): command + pulse timing
     //--------------------------------------------------------------------------
     always_comb begin
         pulses = PULSE_MODE_HIZ;
@@ -287,9 +273,48 @@ module ann_controller #(
             pulses = PULSE_MODE_READ;
         else if (pe_on)
             pulses = (state == S_PROGRAM) ? PULSE_MODE_PROG : PULSE_MODE_ERASE;
-        else if (inf_read)
+        else if (inf_on)
             pulses = PULSE_MODE_INF;
     end
+
+    //--------------------------------------------------------------------------
+    // WL / BL selectors
+    //--------------------------------------------------------------------------
+    // Addressed operations (PROG / ERASE / READ): one-hot at the cell.
+    // sel_addr_en is a flop: it rises with the first cycle of the operation
+    // (mode still HIZ: PE_HIZ / READ set-up) and falls one cycle after the
+    // operation ends, i.e. after the mode is back to HIZ.  address_reg only
+    // changes when a command is accepted in S_IDLE, while the mode is HIZ.
+    //
+    // INF: rows = registered input lanes (0 outside CTRL_COMPUTE); columns =
+    // the registered one-hot col_oh, replicated to every 16-column group of
+    // every PE (sel_BL bit PE*64 + g*16 + k).  col_oh is set to column 0 in
+    // the preload cycle, moves to k+1 in the last T_COL_ADV cycles of each
+    // boundary, and is cleared when S_COMPUTE ends.
+    //
+    // The two sources are never active together, so they are OR-ed.
+    logic                     sel_addr_en;
+    logic [NUM_COL_POS-1:0]   col_oh;          // one-hot column position
+    logic [COL_SEL_WIDTH-1:0] col_sel_q;       // binary column position (= col_oh)
+    logic                     col_adv;         // load column k+1 (shown from BND_ADV_CYC)
+
+    function automatic logic addr_state(input controller_state_t s);
+        return (s == S_PROGRAM) || (s == S_ERASE) || (s == S_READ);
+    endfunction
+
+    assign col_adv = in_compute && inf_bnd && !col_last &&
+                     (inf_cyc == INF_CYC_PARAM_WIDTH'(BND_ADV_CYC - 1));
+
+    always_comb begin
+        sel_WL = buf_lanes;
+        sel_BL = {(NUM_BL / NUM_COL_POS){col_oh}};
+        if (sel_addr_en) begin
+            sel_WL[wl_index(address_reg)] = 1'b1;
+            sel_BL[bl_index(address_reg)] = 1'b1;
+        end
+    end
+
+    assign col_sel = col_sel_q;
 
     // Pixel for the input buffer (INF collection)
     assign buf_data_out = data;
@@ -300,18 +325,12 @@ module ann_controller #(
     // inf_start   : the cycle the last pixel is accepted (a new inference starts;
     //               the top level invalidates the previous result).
     // dsa_clear   : first cycle of every column position (16 per inference).
-    // tree_start  : first cycle after the INF pulse window of every bit-step,
-    //               when the ADC codes of the current plane are valid.
-    // col_sel     : column position k for the whole column; during the last
-    //               T_COL_ADV boundary cycles it already shows k+1 so the mux
-    //               switches and the array settles before the next column.
+    // tree_start  : first cycle after each plane window: cycle 0 of bit-steps
+    //               1..7 and of the boundary (plane b0), 8 per column.
     // compute_done: last cycle of S_COMPUTE.
     assign inf_start    = (state == S_COLLECT_DATA) && valid && last_pixel;
-    assign dsa_clear    = in_compute && !inf_pre && !inf_bnd && (step_cnt == '0) && (inf_cyc == '0);
-    assign tree_start   = in_compute && !inf_pre && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_READ_CYCLES));
-    assign col_sel      = !in_compute ? '0 :
-                          (inf_bnd && !col_last &&
-                           inf_cyc >= INF_CYC_PARAM_WIDTH'(T_COL_ACT + T_COL_WB)) ? col_cnt + 1'b1 : col_cnt;
+    assign dsa_clear    = inf_on && !inf_bnd && (step_cnt == '0) && (inf_cyc == '0);
+    assign tree_start   = inf_on && (inf_cyc == '0) && (inf_bnd || (step_cnt != '0));
     assign compute_done = compute_last;
 
     //--------------------------------------------------------------------------
@@ -325,7 +344,7 @@ module ann_controller #(
     logic [TIMEOUT_W-1:0] wd_cnt;            // cycles spent waiting
     logic                 timeout_hit;       // abort this cycle
 
-    assign wait_op_done_st = in_pe && (pe_state == PE_SELECT || pe_state == PE_WAIT_ACK);
+    assign wait_op_done_st = (in_pe && (pe_state == PE_SELECT || pe_state == PE_WAIT_ACK)) || rd_on;
     assign wait_pixel_st   = (state == S_COLLECT_DATA);
 
     assign timeout_hit = (wait_op_done_st && !op_done && (wd_cnt >= OP_DONE_TIMEOUT - 1)) ||
@@ -353,10 +372,11 @@ module ann_controller #(
     end
 
     //--------------------------------------------------------------------------
-    // READ result: weight sampled in the last cycle of the READ pulse train and
-    // compared with the expected weight carried in the READ payload
+    // READ result: weight sampled with op_done and compared with the expected
+    // weight carried in the READ payload
     //--------------------------------------------------------------------------
     assign read_done = read_last;
+    assign read_addr = address_reg;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -384,9 +404,12 @@ module ann_controller #(
             inf_cyc     <= '0;
             inf_bnd     <= 1'b0;
             inf_pre     <= 1'b0;
-            pulse_cnt   <= '0;
+            rd_go       <= 1'b0;
             pe_cyc      <= '0;
             pe_left     <= '0;
+            sel_addr_en <= 1'b0;
+            col_oh      <= '0;
+            col_sel_q   <= '0;
         end else begin
             state    <= next_state;
             pe_state <= next_pe_state;
@@ -398,6 +421,13 @@ module ann_controller #(
                 pe_num_reg  <= pulse_num;
             end
 
+            // Addressed selectors: from the first cycle of PROG / ERASE / READ
+            // until one cycle after it ends
+            sel_addr_en <= addr_state(next_state) || addr_state(state);
+
+            // READ: mode READ from the second S_READ cycle
+            rd_go <= (state == S_READ) && (next_state == S_READ);
+
             // INF pixel counter
             if (state == S_COLLECT_DATA) begin
                 if (valid)
@@ -406,7 +436,19 @@ module ann_controller #(
                 pixel_cnt <= '0;
             end
 
-            // S_COMPUTE sequencer: preload -> bit-step cycles -> 8 bit-steps -> boundary -> next column
+            // Column selectors (registered one-hot + binary)
+            if (state != S_COMPUTE && next_state == S_COMPUTE) begin
+                col_oh    <= NUM_COL_POS'(1);              // column 0 during the preload
+                col_sel_q <= '0;
+            end else if (state == S_COMPUTE && next_state != S_COMPUTE) begin
+                col_oh    <= '0;                           // released with the mode
+                col_sel_q <= '0;
+            end else if (col_adv) begin
+                col_oh    <= {col_oh[NUM_COL_POS-2:0], 1'b0};
+                col_sel_q <= col_cnt + 1'b1;
+            end
+
+            // S_COMPUTE sequencer: preload -> 8 bit-steps -> boundary -> next column
             if (state != S_COMPUTE && next_state == S_COMPUTE) begin
                 col_cnt  <= '0;
                 step_cnt <= '0;
@@ -431,12 +473,6 @@ module ann_controller #(
                     inf_cyc <= inf_cyc + 1'b1;
                 end
             end
-
-            // READ train counter
-            if (state == S_READ && !read_last)
-                pulse_cnt <= pulse_cnt + 1'b1;
-            else
-                pulse_cnt <= '0;
 
             // PROG / ERASE train counters
             if (pe_state != PE_PULSE && next_pe_state == PE_PULSE) begin
@@ -504,7 +540,7 @@ module ann_controller #(
             end
 
             //--------------------------------------------------------------
-            // READ: one READ train, then compare (read_done) and return
+            // READ: set-up cycle, mode READ until op_done, compare, return
             //--------------------------------------------------------------
             S_READ: begin
                 busy = 1'b1;
@@ -528,16 +564,15 @@ module ann_controller #(
             // COMPUTE: column x bit-plane sweep (INF command)
             //--------------------------------------------------------------
             // 1 preload cycle, then 16 column positions x (8 bit-steps of
-            // INF_STEP_CYCLES + boundary of T_COL_BND).  Bit-planes MSB first.
+            // TINF cycles + boundary of T_COL_BND).  Bit-planes MSB first.
             // buf_bit_sel leads the (registered) lanes by one cycle: b7 in the
-            // preload, the next plane in the last two cycles of each bit-step
-            // (lanes change in the last one), and the MSB of the next column
-            // through the boundary.
+            // preload, the next plane in the last cycle of each bit-step, and
+            // the MSB of the next column through the boundary.
             S_COMPUTE: begin
                 busy            = 1'b1;
                 buf_reg_ctrl    = CTRL_COMPUTE;
                 buf_bit_sel     = (inf_pre || inf_bnd) ? PLANE_MSB  :
-                                  plane_adv            ? next_plane : cur_plane;
+                                  step_last            ? next_plane : cur_plane;
                 if (compute_last)
                     next_state = S_RESULT;
             end
