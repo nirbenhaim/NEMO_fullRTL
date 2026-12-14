@@ -4,16 +4,19 @@
 //
 // One lane of the "Adder Trees" block from the Inference Flow spec. Sums
 // N=16 IN_WIDTH=7-bit ADC samples (SA_OUT0..SA_OUT15) that arrive from 16
-// independent sub-arrays (SAs), using a balanced binary adder tree
-// pipelined with ONE REGISTER STAGE PER LEVEL:
+// independent sub-arrays (SAs), using a balanced binary adder tree:
 //   level 1 : 16 -> 8 partial sums,  8-bit  (7+7)
 //   level 2 :  8 -> 4 partial sums,  9-bit  (8+8)
 //   level 3 :  4 -> 2 partial sums, 10-bit  (9+9)
 //   level 4 :  2 -> 1 final sum,    11-bit  (10+10)  = 'sum'
-// A matching 1-bit valid is registered alongside the data at every level,
-// so out_valid is high exactly 4 cycles after start, one cycle per level
-// -- matching tree_level1_valid .. tree_level4_valid / tree_result_valid
-// in the spec waveform.
+//
+// 1-cycle version (2026-12-08, Roman, option A): the 4 levels are
+// combinational and there is ONE register stage, at the output. sum and
+// out_valid are registered together, so out_valid is high exactly 1 cycle
+// after start (was 4 cycles: one register per level). Same ports and the
+// same contract as the 4-stage version; the DSA and the controller's
+// tree_result_valid counting are unchanged. The clock is 100 ns, so the
+// 4 chained adders fit in one cycle with a large margin.
 //
 // Inputs are 16 SEPARATE named ports (SA_OUT0..SA_OUT15), one per sub-array,
 // rather than a bus/array -- matches piso2.sv's out0/out1 convention so
@@ -28,21 +31,20 @@
 // used. A single 'start' input comes from an external clock-cycle delay
 // (outside this block), sized from the ADC latency/skew so the 16 ADC
 // outputs are settled. When start = 1 at the capture edge, SA_OUT0..15 are
-// valid by contract and are taken in by level 1. start must be high for
-// exactly 1 cycle per sample.
+// valid by contract and are taken in by the output register. start must be
+// high for exactly 1 cycle per sample.
 //
-// Capture edge: level 1 (the stage that takes in SA_OUT0..15 and start)
-// samples on posedge clk. A commented negedge line is right below it: to
-// capture on the falling edge, swap the comment between the two lines.
-// Levels 2-4 always stay on posedge. With negedge capture, out_valid comes
-// 3 cycles after start instead of 4 (level 1 -> level 2 gets half a cycle).
+// Capture edge: the output register samples on posedge clk. A commented
+// negedge line is right below it: to capture on the falling edge, swap the
+// comment between the two lines (out_valid then comes half a cycle after
+// start; the DSA still samples on posedge).
 //
 // Antenna protection: an ANTENNA_18_SVT_WTN diode cell is instantiated on
 // every input and output signal, mirroring piso2.sv's approach. This
 // replaces automatic NanoRoute diode insertion in the P&R script.
 //
-// Latency    : 4 cycles, start to out_valid (posedge capture).
-// Throughput : 1 new result per clock (fully pipelined, back-to-back OK).
+// Latency    : 1 cycle, start to out_valid (posedge capture).
+// Throughput : 1 new result per clock.
 // Reset is asynchronous, active-low.
 // -------------------------------------------------------------------------
 
@@ -143,70 +145,38 @@ module addr_tree_Nir_flow #(
         ANTENNA_18_SVT_WTN ant_out_valid (.I(out_valid));
     endgenerate
 
-    // ---- level 1 : 16 -> 8, 7+7 -> 8 bit  (input capture stage) ----
-    logic [IN_WIDTH:0]   level1_sum [0:7];
-    logic                level1_valid;
+    // ---- levels 1-4 : combinational balanced tree ----
+    logic [IN_WIDTH:0]   level1_sum [0:7];   // 16 -> 8,  8 bit
+    logic [IN_WIDTH+1:0] level2_sum [0:3];   //  8 -> 4,  9 bit
+    logic [IN_WIDTH+2:0] level3_sum [0:1];   //  4 -> 2, 10 bit
+    logic [SUM_WIDTH-1:0] level4_sum;        //  2 -> 1, 11 bit
 
+    always_comb begin
+        level1_sum[0] = SA_OUT0  + SA_OUT1;
+        level1_sum[1] = SA_OUT2  + SA_OUT3;
+        level1_sum[2] = SA_OUT4  + SA_OUT5;
+        level1_sum[3] = SA_OUT6  + SA_OUT7;
+        level1_sum[4] = SA_OUT8  + SA_OUT9;
+        level1_sum[5] = SA_OUT10 + SA_OUT11;
+        level1_sum[6] = SA_OUT12 + SA_OUT13;
+        level1_sum[7] = SA_OUT14 + SA_OUT15;
+        for (int k = 0; k < 4; k++)
+            level2_sum[k] = level1_sum[2*k] + level1_sum[2*k+1];
+        for (int k = 0; k < 2; k++)
+            level3_sum[k] = level2_sum[2*k] + level2_sum[2*k+1];
+        level4_sum = level3_sum[0] + level3_sum[1];
+    end
+
+    // ---- the only register stage: final sum + valid ----
     always_ff @(posedge clk or negedge rst_n) begin      // capture on rising edge
 //  always_ff @(negedge clk or negedge rst_n) begin      // capture on falling edge: swap the comment with the line above
-        if (!rst_n) begin
-            for (int k = 0; k < 8; k++) level1_sum[k] <= '0;
-            level1_valid <= 1'b0;
-        end
-        else begin
-            level1_sum[0] <= SA_OUT0  + SA_OUT1;
-            level1_sum[1] <= SA_OUT2  + SA_OUT3;
-            level1_sum[2] <= SA_OUT4  + SA_OUT5;
-            level1_sum[3] <= SA_OUT6  + SA_OUT7;
-            level1_sum[4] <= SA_OUT8  + SA_OUT9;
-            level1_sum[5] <= SA_OUT10 + SA_OUT11;
-            level1_sum[6] <= SA_OUT12 + SA_OUT13;
-            level1_sum[7] <= SA_OUT14 + SA_OUT15;
-            level1_valid  <= start;
-        end
-    end
-
-    // ---- level 2 : 8 -> 4, 8+8 -> 9 bit ----
-    logic [IN_WIDTH+1:0] level2_sum [0:3];
-    logic                level2_valid;
-
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            for (int k = 0; k < 4; k++) level2_sum[k] <= '0;
-            level2_valid <= 1'b0;
-        end
-        else begin
-            for (int k = 0; k < 4; k++)
-                level2_sum[k] <= level1_sum[2*k] + level1_sum[2*k+1];
-            level2_valid <= level1_valid;
-        end
-    end
-
-    // ---- level 3 : 4 -> 2, 9+9 -> 10 bit ----
-    logic [IN_WIDTH+2:0] level3_sum [0:1];
-    logic                level3_valid;
-
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            for (int k = 0; k < 2; k++) level3_sum[k] <= '0;
-            level3_valid <= 1'b0;
-        end
-        else begin
-            for (int k = 0; k < 2; k++)
-                level3_sum[k] <= level2_sum[2*k] + level2_sum[2*k+1];
-            level3_valid <= level2_valid;
-        end
-    end
-
-    // ---- level 4 : 2 -> 1, 10+10 -> 11 bit  = final sum ----
-    always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             sum       <= '0;
             out_valid <= 1'b0;
         end
         else begin
-            sum       <= level3_sum[0] + level3_sum[1];
-            out_valid <= level3_valid;
+            sum       <= level4_sum;
+            out_valid <= start;
         end
     end
 
