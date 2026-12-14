@@ -19,7 +19,7 @@ This file lists the testbenches currently present in the project and what each o
   - Checks command path, pulse response, and busy/idle behavior.
 
 - `controller_inf_buffer_flow_tb`
-  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 1233 `S_COMPUTE` cycles (1 lane preload + 16 columns × (8 bit-steps × 8 + 13)) compared with a schedule model: `col_sel` / `sel_BL` (columns k, 16+k, 32+k, 48+k of every PE) held per column (0..15), planes MSB first (b7..b0) on `sel_WL`, `pulses` (INF for the whole sweep), `tree_start` (first cycle after each 8-cycle plane window), `dsa_clear` (per column), `data_lanes` (registered, 1-cycle latency), `compute_done`; `inf_start` at the last pixel.
+  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 1185 `S_COMPUTE` cycles (1 lane preload + 16 columns × (8 bit-steps × 8 + 10)) compared with a schedule model: `col_sel` / `sel_BL` (columns k, 16+k, 32+k, 48+k of every PE) held per column (0..15), planes MSB first (b7..b0) on `sel_WL`, `pulses` (INF for the whole sweep), `tree_start` (first cycle after each 8-cycle plane window), `dsa_clear` (per column), `data_lanes` (registered, 1-cycle latency), `compute_done`; `inf_start` at the last pixel.
   - Report under `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt`.
 
 - `controller_host_read_reorder_tb`

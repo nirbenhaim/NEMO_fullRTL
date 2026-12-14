@@ -163,6 +163,11 @@
 //       at the start of the next window while the next plane converts.
 //       Column = 8 x 8 + 13 boundary = 77 cycles; inference = 1 + 16 x 77 =
 //       1233 compute cycles (was 1921).  PULSE_NUM_INF removed.
+//  [48] 1-cycle adder tree (Digital RTL addr_tree_Nir_flow, 2026-12-08):
+//       T_INF_TREE 4 -> 1, so the column boundary is 10 cycles (was 13),
+//       a column 8 x 8 + 10 = 74 cycles and one inference 1 + 16 x 74 =
+//       1185 compute cycles.  act_start is still timed from the 8th
+//       tree_result_valid, so nothing else in the wrapper changes.
 //
 //  ARCHITECTURE (from Drawing_16x64_SA diagram – ground truth)
 //  ─────────────────────────────────────────────────────────────
@@ -195,7 +200,7 @@
 //   INF   : {x, x, INF} then 256 frames {pixel_k, x, non-HIZ cmd}, in order
 //           (k = 0..255, pixel k → sel_WL bit k = SA k/16, row k%16, in all
 //           4 PEs; the address field is ignored) → 16 column positions x 8
-//           bit-planes (MSB first) = 1 + 1232 compute cycles → 256 results
+//           bit-planes (MSB first) = 1 + 1184 compute cycles → 256 results
 //
 // =============================================================================
 

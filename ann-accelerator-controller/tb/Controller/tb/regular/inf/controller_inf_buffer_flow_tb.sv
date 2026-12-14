@@ -7,7 +7,7 @@
 //      then INPUT_VECTOR_LEN (256) pixel beats are written to buffer entries
 //      0..255 in order (pixel k -> entry k).
 //   3) inf_start is high exactly in the cycle the 256th pixel is accepted.
-//   4) S_COMPUTE lasts T_INF_COMPUTE (1233) cycles = 1 lane preload +
+//   4) S_COMPUTE lasts T_INF_COMPUTE (1185) cycles = 1 lane preload +
 //      16 column positions x (8 bit-steps x 8 + boundary 13), Rev 8 pipelined
 //      schedule.  Every cycle is compared with a reference model (NEMO CS-IMC
 //      Architecture Brief Rev. 1.0 Fig. 3/4, MSB first): col_sel = k held for

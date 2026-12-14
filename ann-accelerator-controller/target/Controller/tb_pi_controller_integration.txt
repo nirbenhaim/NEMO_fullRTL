@@ -136,9 +136,9 @@ PASS 03_ERASE
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x68d5  |  parallel_addr idx: pe=1 sa=10 row=3 col=21
   // INF: buffer loads 256 pixels (CTRL_DATA_LOAD), then COMPUTE issues INF pulses.
-  // DUT: controller busy for 1491 posedge cycles (INF COLLECT + COMPUTE + ...)
+  // DUT: controller busy for 1443 posedge cycles (INF COLLECT + COMPUTE + ...)
   //   pulses: expected INF (100)  |  last non-zero saw INF (100)  pulse_ok=1
-  //   INF mode 1232 cycles (expected 1232): sel_WL = lanes, sel_BL = 1 column per group, 0 cycles wrong
+  //   INF mode 1184 cycles (expected 1184): sel_WL = lanes, sel_BL = 1 column per group, 0 cycles wrong
   // input_buffer after 04_INF — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
   //   row 1  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa

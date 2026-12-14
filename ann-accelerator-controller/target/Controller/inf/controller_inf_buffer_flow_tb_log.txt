@@ -1,6 +1,6 @@
 // Controller INF buffer-flow behavior
-// INF start beat -> S_COLLECT_DATA; 256 pixel beats -> entries 0..255; COMPUTE 1233 cycles
-// = 16 column positions x (8 bit-steps x 8 + boundary 13), planes MSB first (7..0)
+// INF start beat -> S_COLLECT_DATA; 256 pixel beats -> entries 0..255; COMPUTE 1185 cycles
+// = 16 column positions x (8 bit-steps x 8 + boundary 10), planes MSB first (7..0)
 // inf_start: cycle of the last accepted pixel; dsa_clear: first cycle of each column; compute_done: last COMPUTE cycle.
 
 
@@ -86,17 +86,14 @@ Compute phase (logged: column 0 bit-steps 0-1, column 0 boundary, last 4 cycles)
   cyc70 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc71 col=0  bnd6 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc72 col=0  bnd7 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc73 col=0  bnd8 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc74 col=0  bnd9 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc75 col=0  bnd10 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc76 col=0  bnd11 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc77 col=0  bnd12 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1229 col=15  bnd9 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1230 col=15  bnd10 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1231 col=15  bnd11 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1232 col=15  bnd12 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=1
+  cyc73 col=0  bnd8 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc74 col=0  bnd9 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1181 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1182 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1183 col=15  bnd8 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1184 col=15  bnd9 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=1
   after compute: state=S_RESULT buf_ctrl=3 compute_done=0 lanes=ffffffffffffffffffffffffffffffff00000000000000000000000000000000
-Strobe timing: inf_start@321 (x1) first_compute@322 compute_cycles=1233 compute_done@1554 (x1) dsa_clear x16 tree_start x128
+Strobe timing: inf_start@321 (x1) first_compute@322 compute_cycles=1185 compute_done@1506 (x1) dsa_clear x16 tree_start x128
 PASS: INF run 0 (256 pixels stored, 16 columns x 8 planes MSB first on data_lanes / sel_WL, sel_BL column groups, strobe timing)
 
 ==== INF run 1: pattern  pixel[k] = 7*k + 3 ====
@@ -181,22 +178,19 @@ Compute phase (logged: column 0 bit-steps 0-1, column 0 boundary, last 4 cycles)
   cyc70 col=0  bnd5 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc71 col=0  bnd6 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
   cyc72 col=0  bnd7 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc73 col=0  bnd8 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc74 col=0  bnd9 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc75 col=0  bnd10 state=S_COMPUTE col_sel=0 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc76 col=0  bnd11 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc77 col=0  bnd12 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1229 col=15  bnd9 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1230 col=15  bnd10 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1231 col=15  bnd11 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
-  cyc1232 col=15  bnd12 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=1
+  cyc73 col=0  bnd8 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc74 col=0  bnd9 state=S_COMPUTE col_sel=1 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1181 col=15  bnd6 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1182 col=15  bnd7 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1183 col=15  bnd8 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=0
+  cyc1184 col=15  bnd9 state=S_COMPUTE col_sel=15 bit_sel=7 pulses=100 tree_start=0 dsa_clear=0 compute_done=1
   after compute: state=S_RESULT buf_ctrl=3 compute_done=0 lanes=ffffc00007fffe00007fffe00003ffff00003ffff80001ffff80001ffffc0000
-Strobe timing: inf_start@1878 (x1) first_compute@1879 compute_cycles=1233 compute_done@3111 (x1) dsa_clear x16 tree_start x128
+Strobe timing: inf_start@1830 (x1) first_compute@1831 compute_cycles=1185 compute_done@3015 (x1) dsa_clear x16 tree_start x128
 PASS: INF run 1 (256 pixels stored, 16 columns x 8 planes MSB first on data_lanes / sel_WL, sel_BL column groups, strobe timing)
 
 //==============================================================================
 // TB REPORT  controller_inf_buffer_flow_tb
 // 2 INF runs: 256 pixels -> buffer entries, 16 columns x 8 planes (MSB first) on 256 data_lanes, strobe timing
 //==============================================================================
-SUMMARY: 36932 passed, 0 failed
+SUMMARY: 35780 passed, 0 failed
 RESULT: PASS

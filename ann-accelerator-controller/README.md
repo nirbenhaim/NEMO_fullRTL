@@ -210,8 +210,8 @@ input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
 | `WEIGHT_WIDTH` | 4 | Weight width (`weight_read_data`, expected weight in the READ payload) |
 | `TPROG` / `TERASE` | 5 / 2 | Program / erase pulse width (placeholders until the width is defined) |
 | `TINF` | 8 | INF plane hold = ADC conversion window per bit-step |
-| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 8 / 13 / 77 | Bit-step (pipelined: `tree_start` in the first cycle of the next window), column boundary (tree tail 4 + shift 1 + activation 2 + write-back 4 + column advance 2) and column length (8 × 8 + 13) in cycles |
-| `T_INF_COMPUTE` | 1233 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 77 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, pipelined in Rev 8) |
+| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 8 / 10 / 74 | Bit-step (pipelined: `tree_start` in the first cycle of the next window), column boundary (tree tail 1 + shift 1 + activation 2 + write-back 4 + column advance 2) and column length (8 × 8 + 10) in cycles |
+| `T_INF_COMPUTE` | 1185 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 74 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, pipelined in Rev 8) |
 | `PULSE_GAP` | 1 | HIZ cycles between PROG / ERASE pulses |
 | `OP_DONE_TIMEOUT` | 4096 | Max clk cycles waiting for `op_done` before aborting (`op_timeout`) |
 | `COLLECT_TIMEOUT` | 2^20 | Max clk cycles between INF pixel beats before aborting (`op_timeout`) |

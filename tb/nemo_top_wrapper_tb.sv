@@ -24,7 +24,7 @@
 //       cycles, mode INF for the whole sweep.  Checked every INF cycle:
 //       sel_BL = columns k, 16+k, 32+k, 48+k of every PE (held for 8 planes,
 //       k+1 in the last T_COL_ADV boundary cycles), sel_WL = plane b7..b0 of
-//       every pixel.  Also checked: one INF run of 16 x 77 cycles, number and
+//       every pixel.  Also checked: one INF run of 16 x 74 cycles, number and
 //       timing of start / dsa_clear / tree_result_valid / act_start, and all
 //       256 outputs against an independent reference (LSB-first sum of per-SA
 //       7-bit-clipped tree results).
@@ -59,7 +59,7 @@
 //
 // Mock digital datapath (Roman's blocks, behavioural):
 //   adder tree : on 'start' samples the 16 held ADC codes of each tree, sums them;
-//                tree_result_valid 4 cycles later (TREE_LATENCY)
+//                tree_result_valid TREE_LATENCY (= T_INF_TREE = 1) cycles later
 //   DSA        : sync clear on dsa_clear; acc <= (acc << 1) + tree on
 //                tree_result_valid (MSB-first accumulation)
 //   act_sat    : on act_start, ACT_LATENCY cycles later act_out = sat8(acc >>
@@ -226,7 +226,7 @@ module nemo_top_wrapper_tb;
     //--------------------------------------------------------------------------
     // Mock digital datapath (Roman): 16 adder trees + DSA + act_sat
     //--------------------------------------------------------------------------
-    logic [TREE_LATENCY-1:0] tree_pipe = '0;
+    logic [TREE_LATENCY:0]   tree_pipe = '0;   // [L-1] = start delayed L cycles (any L >= 1)
     int                      tree_val [TREE_LATENCY][NUM_TREES];
     logic [ACC_WIDTH-1:0]    acc_m    [NUM_TREES];
     // ADC sample-and-hold: rows / column position of the last INF cycle
@@ -247,7 +247,7 @@ module nemo_top_wrapper_tb;
         for (int s = TREE_LATENCY - 1; s > 0; s--) tree_val[s] = tree_val[s-1];
         if (start)
             for (int t = 0; t < NUM_TREES; t++) tree_val[0][t] = tree_sum(t, adc_k, adc_wl);
-        tree_pipe <= {tree_pipe[TREE_LATENCY-2:0], start};
+        tree_pipe <= {tree_pipe[TREE_LATENCY-1:0], start};
         // ADCs convert while the mode is INF and hold the last code
         if (pulses == P_INF) begin
             adc_wl = sel_WL;

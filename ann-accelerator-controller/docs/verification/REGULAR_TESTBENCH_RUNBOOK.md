@@ -39,7 +39,7 @@ python scripts/run_sim.py compile -m Parallel_Interface -t verif
 
 ### `controller_inf_buffer_flow_tb`
 
-- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts; every cycle of the 1233-cycle `S_COMPUTE` (1 lane preload + 16 × 77, pipelined bit-steps, mode INF throughout) is compared with a schedule model, including `sel_WL` = lanes and the `sel_BL` column groups.
+- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts; every cycle of the 1185-cycle `S_COMPUTE` (1 lane preload + 16 × 74, pipelined bit-steps, mode INF throughout) is compared with a schedule model, including `sel_WL` = lanes and the `sel_BL` column groups.
 - **Output:** `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt` (single merged log + TB report).
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb`
 

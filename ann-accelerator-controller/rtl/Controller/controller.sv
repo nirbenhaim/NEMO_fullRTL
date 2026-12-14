@@ -12,7 +12,7 @@
 // INF   : S_IDLE --INF--> S_COLLECT_DATA (256 words -> input buffer,
 //                                          word k -> entry / row k, in order)
 //         -> S_COMPUTE (1 lane preload + column x bit-plane sweep,
-//                       T_INF_COMPUTE = 1233 cycles, mode INF throughout)
+//                       T_INF_COMPUTE = 1185 cycles, mode INF throughout)
 //         -> S_RESULT -> S_IDLE
 //
 // Rev 8 (Documentation of changes for NEMO at the ANN controller level and

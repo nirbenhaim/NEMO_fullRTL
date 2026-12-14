@@ -106,13 +106,14 @@ package controller_pkg;
     // conversion; the ADC holds its code until its next conversion ends):
     //   bit-step s (s = 0..7) : cycles 8s .. 8s+7, plane 7-s on sel_WL
     //   tree_start of plane s : cycle 8(s+1)
-    //   tree_result_valid     : cycle 8(s+1) + 4
+    //   tree_result_valid     : cycle 8(s+1) + 1
     // Column boundary, after the 8th window (cycle 64 = boundary cycle 0):
-    //   last tree result (4) + shift-and-add (1) -> activation (2) ->
-    //   register write-back (4) -> column advance + settle (2) = 13 cycles
+    //   last tree result (1) + shift-and-add (1) -> activation (2) ->
+    //   register write-back (4) -> column advance + settle (2) = 10 cycles
     // All counts are clk cycles of the 10-20 MHz core clock (brief §4.1).
     localparam int TINF            = 8;   // plane hold = ADC conversion window (clock cycles)
-    localparam int T_INF_TREE      = 4;   // adder-tree pipeline depth
+    localparam int T_INF_TREE      = 1;   // adder-tree latency, start -> out_valid (1-cycle tree,
+                                          // addr_tree_Nir_flow 2026-12-08; was 4)
     localparam int T_INF_SHIFT     = 1;   // DSA shift-and-add
     localparam int T_COL_ACT       = 2;   // neuron complete + activation
     localparam int T_COL_WB        = ADCS_PER_SA;                        // 4 register writes
@@ -120,7 +121,7 @@ package controller_pkg;
     // The tree tail of the LAST plane (T_INF_TREE + T_INF_SHIFT) has no
     // conversion to hide behind, so it is part of the column boundary.
     localparam int T_COL_BND      = T_INF_TREE + T_INF_SHIFT +
-                                     T_COL_ACT + T_COL_WB + T_COL_ADV;   // 13
+                                     T_COL_ACT + T_COL_WB + T_COL_ADV;   // 10
     // Registered input lanes (input_buffer data_lanes, 1-cycle latency): the
     // controller drives bit_sel one cycle ahead of the array.
     //   - S_COMPUTE starts with T_INF_PRE preload cycle(s) that load b7 of
@@ -143,9 +144,9 @@ package controller_pkg;
     // derives its own from its TINF parameter)
     localparam int INF_TREE_START_CYC = TINF;                            // 8: first tree_start after the first window
     localparam int T_INF_STEP      = TINF;                               // 8
-    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 77
-    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 1233
-    localparam int T_INF_MODE      = T_INF_COMPUTE - T_INF_PRE;          // 1232: mode = INF
+    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 74
+    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 1185
+    localparam int T_INF_MODE      = T_INF_COMPUTE - T_INF_PRE;          // 1184: mode = INF
 
     //--------------------------------------------------------------------------
     // PROG / ERASE sequence sub-states (Rev 6: one sub-FSM shared by both;
