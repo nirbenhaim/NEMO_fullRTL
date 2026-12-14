@@ -41,9 +41,8 @@ module controller_host_read_reorder_tb;
     logic [2:0]  buf_reg_ctrl;
     logic        buf_read_write;
     logic [2:0]  buf_bit_sel;
-    logic [7:0]  buf_data_out, buf_data;
+    logic [7:0]  buf_data_out;
     logic [NUM_DATA_LINES-1:0] data_lanes;
-    logic        buf_ready;
     logic        dsa_clear, compute_done;  // unused here (INF datapath strobes)
 
     // Eight distinct ANN addresses (unique decoded cells)
@@ -93,14 +92,14 @@ module controller_host_read_reorder_tb;
         .weight_read_data(weight_read_data_mock),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
-        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data), .buf_lanes(data_lanes),
+        .buf_data_out(buf_data_out), .buf_lanes(data_lanes),
         .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(), .busy(busy)
     );
 
     input_buffer u_buf (
         .clk(clk), .rst_n(rst_n), .data_in(buf_data_out),
-        .ready(buf_ready), .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
-        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel), .buf_data(buf_data),
+        .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
+        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel),
         .data_lanes(data_lanes)
     );
 

@@ -449,7 +449,7 @@ module nemo_top_wrapper_tb;
             if (!(dut.ctrl_valid && dut.u_ann_controller.pixel_cnt == INPUT_VECTOR_LEN - 1))
                 inf_start_ctx_err++;
         end
-        if (dut.ctrl_compute_done) begin
+        if (dut.u_ann_controller.compute_done) begin
             compute_done_cnt++;
             t_compute_done = cyc;
         end

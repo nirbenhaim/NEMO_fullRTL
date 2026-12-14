@@ -55,9 +55,8 @@ module controller_inf_buffer_flow_tb;
     logic [2:0]                   buf_reg_ctrl;
     logic                         buf_read_write;
     logic [BUF_BIT_SEL_WIDTH-1:0] buf_bit_sel;
-    logic [BUFFER_DATA_WIDTH-1:0] buf_data_out, buf_data;
+    logic [BUFFER_DATA_WIDTH-1:0] buf_data_out;
     logic [NUM_DATA_LINES-1:0]    data_lanes;
-    logic                         buf_ready;
     logic [ANN_WEIGHT_WIDTH-1:0]  weight_read_data_mock;
     logic                         dsa_clear, compute_done, inf_start, tree_start;
     logic [COL_SEL_WIDTH-1:0]     col_sel;
@@ -84,7 +83,7 @@ module controller_inf_buffer_flow_tb;
         .weight_read_data(weight_read_data_mock),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
-        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data), .buf_lanes(data_lanes),
+        .buf_data_out(buf_data_out), .buf_lanes(data_lanes),
         .inf_start(inf_start), .dsa_clear(dsa_clear), .tree_start(tree_start), .col_sel(col_sel),
         .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(),
         .busy(busy)
@@ -92,12 +91,12 @@ module controller_inf_buffer_flow_tb;
 
     input_buffer u_input_buffer (
         .clk(clk), .rst_n(rst_n), .data_in(buf_data_out),
-        .ready(buf_ready), .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
-        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel), .buf_data(buf_data),
+        .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
+        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel),
         .data_lanes(data_lanes)
     );
 
-    assign weight_read_data_mock = buf_data[ANN_WEIGHT_WIDTH-1:0];
+    assign weight_read_data_mock = '0;   // no READ in this test
 
     initial clk = 0;
     always #(CLK_PERIOD/2) clk = ~clk;
@@ -373,7 +372,7 @@ module controller_inf_buffer_flow_tb;
         $fdisplay(fd, "  after compute: state=%s buf_ctrl=%0d compute_done=%0d lanes=%064h",
                   dut.state.name(), buf_reg_ctrl, compute_done, data_lanes);
         check(dut.state == S_RESULT, $sformatf("expected S_RESULT after compute, got %s", dut.state.name()));
-        check(buf_reg_ctrl == CTRL_RESULT_OUT, "S_RESULT: buf_reg_ctrl != CTRL_RESULT_OUT");
+        check(buf_reg_ctrl == CTRL_IDLE, "S_RESULT: buf_reg_ctrl != CTRL_IDLE");
         // registered lanes: 1-cycle tail (last plane selected, b7), 0 from S_IDLE on; no INF pulse here
         check(data_lanes === exp_plane(run, prev_bit_sel), "S_RESULT: data_lanes not the 1-cycle register tail");
         check(pulses == PULSE_MODE_HIZ, "S_RESULT: pulses not HIZ");

@@ -34,9 +34,8 @@ module parallel_interface_controller_integration_tb;
     logic [2:0]  buf_reg_ctrl;
     logic        buf_read_write;
     logic [2:0]  buf_bit_sel;
-    logic [7:0]  buf_data_out, buf_data;
+    logic [7:0]  buf_data_out;
     logic [NUM_DATA_LINES-1:0] data_lanes;
-    logic        buf_ready;
     logic        dsa_clear, compute_done;  // INF datapath strobes (not checked here)
 
     parallel_interface u_pi (
@@ -49,22 +48,19 @@ module parallel_interface_controller_integration_tb;
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
         .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
-        .weight_read_data(buf_data[3:0]),
+        .weight_read_data(4'h0),   // READ value not checked here
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
-        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data), .buf_lanes(data_lanes),
+        .buf_data_out(buf_data_out), .buf_lanes(data_lanes),
         .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(), .busy(busy)
     );
 
     input_buffer u_input_buffer (
         .clk(clk), .rst_n(rst_n), .data_in(buf_data_out),
-        .ready(buf_ready), .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
-        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel), .buf_data(buf_data),
+        .reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
+        .buf_reg_add(buf_reg_add), .bit_sel(buf_bit_sel),
         .data_lanes(data_lanes)
     );
-
-    logic in_prog_core_phase;
-    assign in_prog_core_phase = (pulses == PULSE_MODE_PROG) && (buf_reg_ctrl == CTRL_WEIGHT_READ);
 
     int op_done_cnt;
     always_ff @(posedge clk or negedge rst_n) begin

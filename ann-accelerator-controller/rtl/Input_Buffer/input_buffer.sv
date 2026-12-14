@@ -4,14 +4,17 @@
 // BUFFER_SIZE (256) x BUFFER_DATA_WIDTH (8) register file.
 //   - Write port : controller loads one pixel per accepted beat
 //                  (CTRL_DATA_LOAD), pixel k -> entry k.
-//   - buf_data   : full byte at buf_reg_add (debug read; not used by the
-//                  controller).
 //   - data_lanes : 256-bit bus, registered (1-cycle latency).  During
 //                  CTRL_COMPUTE lane i = buffer_reg[i][bit_sel]: the whole
 //                  input vector is applied in parallel, one bit-plane at a
 //                  time, as selected by the controller (MSB first: b7 -> b0
 //                  for every column position).  Lane i drives row
 //                  (i % SA_ROWS) of sub-array (i / SA_ROWS) in every PE.
+//
+// Clean-up (Roman's interface review, 2026-12): the byte read port buf_data,
+// read_en, the 'ready' output and the is_valid_addr() check are removed.
+// Nothing used them since the Rev 6 PROG flow; the buffer only stores pixels
+// and drives the lanes.
 //------------------------------------------------------------------------------
 
 `include "../common/macros.svh"
@@ -34,16 +37,10 @@ module input_buffer(
     //======================================================================
     // Connection to Controller
     //======================================================================
-    output logic                          ready,           // current access is valid (write in DATA_LOAD / read); not used by the controller
     input  logic [2:0]                    reg_ctrl,        // Register control
     input  logic                          buf_read_write,  // 1 = write, 0 = read
     input  logic [BUFFER_ADDR_WIDTH-1:0]  buf_reg_add,     // entry address
     input  logic [BUF_BIT_SEL_WIDTH-1:0]  bit_sel,         // Bit-plane index for the lanes, shown 1 cycle later (controller drives MSB first)
-
-    //======================================================================
-    // Output to Controller (full byte at current address; debug, unused by the controller)
-    //======================================================================
-    output logic [BUFFER_DATA_WIDTH-1:0]  buf_data,
 
     //======================================================================
     // Output data lanes to ANN Core (1 bit per input row per cycle)
@@ -58,7 +55,6 @@ module input_buffer(
 
     // Internal control signals derived from reg_ctrl / buf_read_write
     logic                           write_en;    // Asserted for CTRL_DATA_LOAD writes
-    logic                           read_en;     // Asserted for COMPUTE / RESULT_OUT / WEIGHT_READ reads
     logic                           compute_en;  // Asserted for CTRL_COMPUTE reads (drives lanes)
     logic [BUFFER_ADDR_WIDTH-1:0]   addr;        // Current buffer address (= buf_reg_add)
 
@@ -66,9 +62,6 @@ module input_buffer(
     // Control Signal Decoding
     //--------------------------------------------------------------------------
     assign write_en   = buf_read_write && (reg_ctrl == CTRL_DATA_LOAD);
-    assign read_en    = ~buf_read_write && ((reg_ctrl == CTRL_COMPUTE) ||
-                                             (reg_ctrl == CTRL_RESULT_OUT) ||
-                                             (reg_ctrl == CTRL_WEIGHT_READ));
     assign compute_en = ~buf_read_write && (reg_ctrl == CTRL_COMPUTE);
     assign addr       = buf_reg_add;
 
@@ -83,20 +76,11 @@ module input_buffer(
             end
         end else begin
             // Write data to buffer when write is enabled
-            if (write_en && is_valid_addr(addr)) begin
+            if (write_en) begin
                 buffer_reg[addr] <= data_in;
             end
         end
     end
-
-    //--------------------------------------------------------------------------
-    // Read Path: buf_data = full byte at addr (debug read)
-    //--------------------------------------------------------------------------
-    `comb(
-        buf_data = '0;
-        if (read_en && is_valid_addr(addr))
-            buf_data = buffer_reg[addr];
-    )
 
     //--------------------------------------------------------------------------
     // Read Path: data_lanes = bit 'bit_sel' of every entry (bit-serial; order set by the controller)
@@ -117,31 +101,5 @@ module input_buffer(
             for (int i = 0; i < NUM_DATA_LINES; i++)
                 data_lanes[i] <= compute_en ? buffer_reg[i][bit_sel] : 1'b0;
     end
-
-    //--------------------------------------------------------------------------
-    // Ready Signal Logic
-    //--------------------------------------------------------------------------
-
-    `comb(
-
-        ready = 1'b0;
-
-        // Ready for write operations during data load
-        if (reg_ctrl == CTRL_DATA_LOAD && buf_read_write) begin
-            // Buffer is always ready to accept writes (address valid)
-            ready = is_valid_addr(addr);
-        end
-        // Ready for read operations during compute/result/weight read phase
-        else if ((reg_ctrl == CTRL_COMPUTE ||
-                  reg_ctrl == CTRL_RESULT_OUT ||
-                  reg_ctrl == CTRL_WEIGHT_READ) && ~buf_read_write) begin
-            // Data is available immediately for reading
-            ready = is_valid_addr(addr);
-        end
-        // Not ready in idle or invalid control states
-        else begin
-            ready = 1'b0;
-        end
-    )
 
 endmodule

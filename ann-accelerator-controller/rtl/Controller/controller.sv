@@ -35,6 +35,10 @@
 // Glitch rules for the selectors: they change only while the mode is HIZ
 // (PROG / ERASE / READ set-up and release), or come straight from flops (INF
 // rows = registered input lanes, INF columns = registered one-hot).
+//
+// Clean-up (Roman's interface review, 2026-12): the unused input-buffer ports
+// buf_ready / buf_data and the debug address split (parse_ann_address ->
+// pe_id..col_id) are removed; S_RESULT leaves the buffer in CTRL_IDLE.
 //------------------------------------------------------------------------------
 
 
@@ -100,8 +104,6 @@ module ann_controller #(
     output logic                          buf_read_write,   // 1 = write, 0 = read
     output logic [BUF_BIT_SEL_WIDTH-1:0]  buf_bit_sel,      // bit-plane select (MSB first: 7 -> 0 per column); registered lanes show it 1 cycle later
     output logic [BUFFER_DATA_WIDTH-1:0]  buf_data_out,     // pixel for buffer write (from parallel interface)
-    input  logic                          buf_ready,
-    input  logic [BUFFER_DATA_WIDTH-1:0]  buf_data,         // Data from input buffer (unused by the controller)
     input  logic [NUM_DATA_LINES-1:0]     buf_lanes,        // registered bit-plane lanes (0 outside CTRL_COMPUTE) -> sel_WL
 
     //======================================================================
@@ -177,16 +179,6 @@ module ann_controller #(
     logic [ADDR_WIDTH-1:0]      address_reg;   // packed address of the command (PROG/ERASE/READ; unused by INF)
     logic [ACT_WIDTH-1:0]       data_reg;      // payload of the command
     logic [PULSE_NUM_WIDTH-1:0] pe_num_reg;    // latched external pulse count
-
-    // Address fields (debug / waves)
-    logic [PE_ID_WIDTH-1:0]  pe_id;
-    logic [SA_ID_WIDTH-1:0]  sa_id;
-    logic [ROW_ID_WIDTH-1:0] row_id;
-    logic [COL_ID_WIDTH-1:0] col_id;
-
-    `comb(
-        parse_ann_address(address_reg, pe_id, sa_id, row_id, col_id);
-    )
 
     // Accept: a PROG/ERASE with pulse_num = 0 is ignored (no pulse, stays idle)
     logic pe_cmd, pe_zero, accept;
@@ -581,8 +573,7 @@ module ann_controller #(
             // RESULT: one cycle, back to idle
             //--------------------------------------------------------------
             S_RESULT: begin
-                busy         = 1'b1;
-                buf_reg_ctrl = CTRL_RESULT_OUT;
+                busy         = 1'b1;              // buffer idle (lanes already off)
                 next_state   = S_IDLE;
             end
 
@@ -599,9 +590,5 @@ module ann_controller #(
             next_pe_state = PE_HIZ;
         end
     end
-
-    // buf_ready / buf_data / pe_id..col_id are not needed by the FSM
-    logic _unused_ok;
-    assign _unused_ok = buf_ready ^ ^buf_data ^ ^pe_id ^ ^sa_id ^ ^row_id ^ ^col_id;
 
 endmodule

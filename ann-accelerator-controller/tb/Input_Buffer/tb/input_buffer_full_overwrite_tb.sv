@@ -3,11 +3,11 @@
 //------------------------------------------------------------------------------
 // Goal:
 //   1) Fill all BUFFER_SIZE (256) buffer locations (16 SA blocks x 16 rows).
-//   2) Show full-buffer contents (one line per SA) and verify via buf_data,
-//      with data_lanes gated to 0 during CTRL_WEIGHT_READ.
+//   2) Show full-buffer contents (one line per SA) and verify the storage,
+//      with data_lanes gated to 0 while the buffer is idle.
 //   3) Load 10 new pixels to addresses 0..9 and dump all rows after each write
 //      to visualize replacement behavior; also overwrite the last entry (255).
-//   4) Verify overwritten/untouched entries via buf_data and via the
+//   4) Verify overwritten/untouched entries in the storage and via the
 //      CTRL_COMPUTE data_lanes (all 8 bit-planes).
 //------------------------------------------------------------------------------
 
@@ -29,8 +29,9 @@ module input_buffer_full_overwrite_tb;
     logic                         buf_read_write;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [BUF_BIT_SEL_WIDTH-1:0] bit_sel;
-    logic                         ready;
-    logic [BUFFER_DATA_WIDTH-1:0] buf_data;
+    // Byte at buf_reg_add, read straight from the storage (the buffer has no
+    // byte read port since the clean-up)
+    wire  [BUFFER_DATA_WIDTH-1:0] buf_data = dut.buffer_reg[buf_reg_add];
     logic [NUM_DATA_LINES-1:0]    data_lanes;
 
     int pass_count, fail_count;
@@ -41,12 +42,10 @@ module input_buffer_full_overwrite_tb;
         .clk(clk),
         .rst_n(rst_n),
         .data_in(data_in),
-        .ready(ready),
         .reg_ctrl(reg_ctrl),
         .buf_read_write(buf_read_write),
         .buf_reg_add(buf_reg_add),
         .bit_sel(bit_sel),
-        .buf_data(buf_data),
         .data_lanes(data_lanes)
     );
 
@@ -80,17 +79,17 @@ module input_buffer_full_overwrite_tb;
     task automatic check_addr(input int idx);
         begin
             @(negedge clk);
-            reg_ctrl = CTRL_WEIGHT_READ;
+            reg_ctrl = CTRL_IDLE;
             buf_read_write = 1'b0;
             buf_reg_add = BUFFER_ADDR_WIDTH'(idx);
             @(posedge clk);   // data_lanes is registered (1-cycle latency)
             #1;
-            if (buf_data === expected[idx] && ready === 1'b1 && data_lanes === '0) begin
+            if (buf_data === expected[idx] && data_lanes === '0) begin
                 pass_count++;
             end else begin
                 fail_count++;
-                $display("  FAIL check addr=%0d exp=%02h got=%02h ready=%0d lanes_zero=%0d",
-                         idx, expected[idx], buf_data, ready, (data_lanes === '0));
+                $display("  FAIL check addr=%0d exp=%02h got=%02h lanes_zero=%0d",
+                         idx, expected[idx], buf_data, (data_lanes === '0));
             end
         end
     endtask

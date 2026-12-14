@@ -27,6 +27,6 @@ For **batch** (non-wave) top-level testbenches, see [Regular Testbench Runbook](
 
 ### `input_buffer_reset_behavior_tb_waves_tb`
 - **Tests:** Reset-focused behavior while loading data and while in bit-serial compute (`D0..D7`), including post-reset buffer-clear checks.
-- **Waves:** DUT clock/reset, control/data path (`reg_ctrl`, `buf_read_write`, `buf_reg_add`, `bit_sel`, `data_in`, `buf_data`, `ready`), bit-serial outputs (`D0..D7`), plus TB helpers (`tb_pi_load_trigger`, `tb_load_pixel_count`).
+- **Waves:** DUT clock/reset, control/data path (`reg_ctrl`, `buf_read_write`, `buf_reg_add`, `bit_sel`, `data_in`), bit-serial outputs (`D0..D7`), plus TB helpers (`tb_pi_load_trigger`, `tb_load_pixel_count`).
 - **Compile:** `python scripts/run_sim.py compile -m Input_Buffer -t verif`
 - **Run (wave):** `python scripts/run_sim.py sim -m Input_Buffer -tb input_buffer_reset_behavior_tb_waves_tb --do-file tb/Input_Buffer/do/waves/input_buffer_reset_behavior_tb_waves.do`

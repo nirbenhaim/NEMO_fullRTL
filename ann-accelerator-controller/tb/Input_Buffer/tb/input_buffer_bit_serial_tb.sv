@@ -35,20 +35,19 @@ module input_buffer_bit_serial_tb;
     logic                         buf_read_write;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [BUF_BIT_SEL_WIDTH-1:0] bit_sel;
-    logic                         ready;
-    logic [BUFFER_DATA_WIDTH-1:0] buf_data;
+    // Byte at buf_reg_add, read straight from the storage (the buffer has no
+    // byte read port since the clean-up)
+    wire  [BUFFER_DATA_WIDTH-1:0] buf_data = dut.buffer_reg[buf_reg_add];
     logic [NUM_DATA_LINES-1:0]    data_lanes;
 
     input_buffer dut (
         .clk(clk),
         .rst_n(rst_n),
         .data_in(data_in),
-        .ready(ready),
         .reg_ctrl(reg_ctrl),
         .buf_read_write(buf_read_write),
         .buf_reg_add(buf_reg_add),
         .bit_sel(bit_sel),
-        .buf_data(buf_data),
         .data_lanes(data_lanes)
     );
 
@@ -132,13 +131,13 @@ module input_buffer_bit_serial_tb;
             end
             @(negedge clk);
         end
-        // buf_data still returns the full byte at buf_reg_add in COMPUTE
+        // storage still holds the full byte at buf_reg_add in COMPUTE
         buf_reg_add = 8'd200;
         #1;
-        if (buf_data === stored[200] && ready === 1'b1) pass_count++;
+        if (buf_data === stored[200]) pass_count++;
         else begin
             fail_count++;
-            $display("  FAIL (%s): COMPUTE buf_data[200]=%02h exp_v=%02h ready=%0d", tag, buf_data, stored[200], ready);
+            $display("  FAIL (%s): COMPUTE buffer[200]=%02h exp_v=%02h", tag, buf_data, stored[200]);
         end
         @(negedge clk);
         reg_ctrl = CTRL_IDLE;
@@ -209,8 +208,8 @@ module input_buffer_bit_serial_tb;
         $display("--- Lane gating (lanes = 0 outside CTRL_COMPUTE read) ---");
         check_gated(CTRL_IDLE,        1'b0, "IDLE");
         check_gated(CTRL_DATA_LOAD,   1'b1, "DATA_LOAD");
-        check_gated(CTRL_RESULT_OUT,  1'b0, "RESULT_OUT");
-        check_gated(CTRL_WEIGHT_READ, 1'b0, "WEIGHT_READ");
+        check_gated(3'd3,             1'b0, "unused code 3");
+        check_gated(3'd4,             1'b0, "unused code 4");
         check_gated(CTRL_COMPUTE,     1'b1, "COMPUTE(rw=1)");
 
         // ---- (4) Overwrite SA 8 (entries 128..143) and recheck ----

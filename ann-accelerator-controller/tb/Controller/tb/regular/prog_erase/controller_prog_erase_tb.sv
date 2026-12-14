@@ -76,7 +76,7 @@ module controller_prog_erase_tb;
         .weight_read_data(weight_read_data),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel), .buf_data_out(buf_data_out),
-        .buf_ready(1'b1), .buf_data('0), .buf_lanes('0),
+        .buf_lanes('0),
         .inf_start(), .dsa_clear(), .tree_start(), .col_sel(), .compute_done(),
         .op_timeout(op_timeout),
         .read_data(read_data), .read_match(read_match), .read_done(read_done), .read_addr(),

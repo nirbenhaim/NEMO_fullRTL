@@ -29,8 +29,9 @@ module input_buffer_reset_behavior_tb;
     logic                         buf_read_write;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [BUF_BIT_SEL_WIDTH-1:0] bit_sel;
-    logic                         ready;
-    logic [BUFFER_DATA_WIDTH-1:0] buf_data;
+    // Byte at buf_reg_add, read straight from the storage (the buffer has no
+    // byte read port since the clean-up)
+    wire  [BUFFER_DATA_WIDTH-1:0] buf_data = dut.buffer_reg[buf_reg_add];
     logic [NUM_DATA_LINES-1:0]    data_lanes;
 
     logic [BUFFER_DATA_WIDTH-1:0] load_vals [0:BUFFER_SIZE-1];
@@ -40,12 +41,10 @@ module input_buffer_reset_behavior_tb;
         .clk(clk),
         .rst_n(rst_n),
         .data_in(data_in),
-        .ready(ready),
         .reg_ctrl(reg_ctrl),
         .buf_read_write(buf_read_write),
         .buf_reg_add(buf_reg_add),
         .bit_sel(bit_sel),
-        .buf_data(buf_data),
         .data_lanes(data_lanes)
     );
 
@@ -77,12 +76,12 @@ module input_buffer_reset_behavior_tb;
         tb_load_pixel_count = tb_load_pixel_count + 1'b1;
     endtask
 
-    // Read every entry through buf_data (CTRL_WEIGHT_READ); count non-zero entries
+    // Read every entry from the storage (CTRL_IDLE); count non-zero entries
     task automatic count_nonzero_entries(output int nz, output int first_nz);
         nz = 0;
         first_nz = -1;
         @(negedge clk);
-        reg_ctrl = CTRL_WEIGHT_READ;
+        reg_ctrl = CTRL_IDLE;
         buf_read_write = 1'b0;
         for (int a = 0; a < BUFFER_SIZE; a++) begin
             buf_reg_add = BUFFER_ADDR_WIDTH'(a);
@@ -161,7 +160,7 @@ module input_buffer_reset_behavior_tb;
 
         // Verify address cleared by reset
         @(negedge clk);
-        reg_ctrl = CTRL_WEIGHT_READ;
+        reg_ctrl = CTRL_IDLE;
         buf_read_write = 1'b0;
         buf_reg_add = RESET_ADDR[BUFFER_ADDR_WIDTH-1:0];
         #1;
@@ -183,7 +182,7 @@ module input_buffer_reset_behavior_tb;
         for (int i = 0; i < BUFFER_SIZE; i++)
             write_byte(i, load_vals[i]);
 
-        // Lanes stay 0 while loading / reading through buf_data
+        // Lanes stay 0 while loading / reading the storage
         @(negedge clk);
         bit_sel = 3'd0;
         reg_ctrl = CTRL_DATA_LOAD;
@@ -192,11 +191,11 @@ module input_buffer_reset_behavior_tb;
         #1;
         check(data_lanes == '0, "data_lanes = 0 in CTRL_DATA_LOAD",
               $sformatf("data_lanes non-zero in CTRL_DATA_LOAD: %064h", data_lanes));
-        reg_ctrl = CTRL_WEIGHT_READ;
+        reg_ctrl = CTRL_IDLE;
         @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
-        check(data_lanes == '0, "data_lanes = 0 in CTRL_WEIGHT_READ",
-              $sformatf("data_lanes non-zero in CTRL_WEIGHT_READ: %064h", data_lanes));
+        check(data_lanes == '0, "data_lanes = 0 in CTRL_IDLE",
+              $sformatf("data_lanes non-zero in CTRL_IDLE: %064h", data_lanes));
         reg_ctrl = CTRL_IDLE;
         @(posedge clk);   // data_lanes is registered (1-cycle latency)
         #1;
@@ -257,7 +256,7 @@ module input_buffer_reset_behavior_tb;
 
         // Confirm memory cleared after reset by reading every entry
         buf_reg_add = 8'd24;
-        reg_ctrl = CTRL_WEIGHT_READ;
+        reg_ctrl = CTRL_IDLE;
         #1;
         check(
             buf_data == 8'h00,

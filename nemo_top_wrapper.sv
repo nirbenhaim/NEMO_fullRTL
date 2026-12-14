@@ -169,6 +169,19 @@
 //       1185 compute cycles.  act_start is still timed from the 8th
 //       tree_result_valid, so nothing else in the wrapper changes.
 //
+//  CLEAN-UP – dead logic from Roman's interface review (2026-12)
+//  ──────────────────────────────────────────────────────────────
+//  [C1] input_buffer: buf_data read port, read_en, ready and is_valid_addr()
+//       removed (nothing read them since Rev 6); buf_ready_sig /
+//       buf_data_from_buf removed here.
+//  [C2] input_buffer_pkg: CTRL_RESULT_OUT / CTRL_WEIGHT_READ and the legacy
+//       weight helpers removed; the controller's S_RESULT leaves the buffer
+//       in CTRL_IDLE.
+//  [C3] ann_controller: debug address split (parse_ann_address -> pe_id..
+//       col_id) removed.
+//  [C4] compute_done left unconnected here (ctrl_compute_done removed); the
+//       controller still drives it for its own testbenches.
+//
 //  ARCHITECTURE (from Drawing_16x64_SA diagram – ground truth)
 //  ─────────────────────────────────────────────────────────────
 //   1 Core  =  4 PEs
@@ -368,10 +381,6 @@ module nemo_top_wrapper #(
     logic [BIT_SEL_W-1:0]     buf_bit_sel;
     logic [BUFFER_DATA_W-1:0] buf_data_to_buf;
 
-    // Input buffer status (buffer → controller)
-    logic                     buf_ready_sig;
-    logic [BUFFER_DATA_W-1:0] buf_data_from_buf;
-
     // Bit-serial lanes (one per global input row)
     logic [NUM_LANES-1:0]     pixel_bit_lanes;
 
@@ -381,7 +390,6 @@ module nemo_top_wrapper #(
     logic        ctrl_dsa_clear;                   // start of every column position
     logic        ctrl_tree_start;                  // ADC codes valid, once per bit-step
     logic [COL_SEL_W-1:0] ctrl_col_sel;            // column-mux select
-    logic        ctrl_compute_done;
     logic        ctrl_op_timeout;
     logic        ctrl_error;                       // op_timeout (FIX #39)
     logic [WEIGHT_WIDTH-1:0] ctrl_read_data;
@@ -541,8 +549,6 @@ module nemo_top_wrapper #(
         .reg_ctrl       (buf_reg_ctrl),
         .buf_read_write (buf_read_write),
         .buf_reg_add    (buf_reg_add),
-        .ready          (buf_ready_sig),
-        .buf_data       (buf_data_from_buf),
         .data_lanes     (pixel_bit_lanes)
     );
 
@@ -585,15 +591,13 @@ module nemo_top_wrapper #(
         .buf_read_write   (buf_read_write),
         .buf_bit_sel      (buf_bit_sel),
         .buf_data_out     (buf_data_to_buf),
-        .buf_ready        (buf_ready_sig),
-        .buf_data         (buf_data_from_buf),
         .buf_lanes        (pixel_bit_lanes),
         // Digital datapath strobes / column sweep
         .inf_start        (ctrl_inf_start),
         .dsa_clear        (ctrl_dsa_clear),
         .tree_start       (ctrl_tree_start),
         .col_sel          (ctrl_col_sel),
-        .compute_done     (ctrl_compute_done),
+        .compute_done     (),                 // not needed here (C4)
         // Error status
         .op_timeout       (ctrl_op_timeout),
         // READ result
@@ -834,7 +838,7 @@ module nemo_top_wrapper #(
     //  Suppress unused-signal lint warnings
     // =========================================================================
     assign _unused = ^tree_result_valid[NUM_TREES-1:1] ^ ^acc_out
-                   ^ ctrl_compute_done ^ cols_captured[COLS_CNT_W-1]
+                   ^ cols_captured[COLS_CNT_W-1]
                    ^ scan_en
                    ^ ^dft_s_sel ^ ^dft_b_sel;
 

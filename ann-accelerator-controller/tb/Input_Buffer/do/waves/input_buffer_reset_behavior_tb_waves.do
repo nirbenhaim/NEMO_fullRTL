@@ -21,8 +21,6 @@ add wave -noupdate ${dut}/buf_read_write
 add wave -noupdate -radix unsigned ${dut}/buf_reg_add
 add wave -noupdate -radix unsigned ${dut}/bit_sel
 add wave -noupdate -radix hex ${dut}/data_in
-add wave -noupdate -radix hex ${dut}/buf_data
-add wave -noupdate ${dut}/ready
 
 add wave -noupdate -divider {DUT bit-serial data_lanes (256 lanes, CTRL_COMPUTE only)}
 add wave -noupdate -radix hex ${dut}/data_lanes
