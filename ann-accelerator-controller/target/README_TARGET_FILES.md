@@ -12,17 +12,17 @@ This file gives a short description of each generated artifact under `target/`: 
 ## `target/Controller/prog_erase`
 
 - `controller_prog_erase_report.txt`  
-  PROG/ERASE report from `controller_prog_erase_tb`. It drives the controller directly with the external `pulse_num` count (non-default `TPROG`/`TERASE`/`PULSE_GAP`) and checks pulse count, width, gap and train length, `ann_address`, the `pe_state` sub-FSM sequence, `pulse_num = 0` (command ignored), latching at accept, the `op_done` handshake and the watchdog / `op_timeout` path. Ends with a pass/fail summary.
+  PROG/ERASE report from `controller_prog_erase_tb`. It drives the controller directly with the external `pulse_num` count (non-default `TPROG`/`TERASE`/`PULSE_GAP`) and checks pulse count, width, gap and train length, the one-hot `sel_WL` / `sel_BL`, the `pe_state` sub-FSM sequence, `pulse_num = 0` (command ignored), latching at accept, the `op_done` handshake and the watchdog / `op_timeout` path. Ends with a pass/fail summary.
 
 ## `target/Controller/read`
 
 - `controller_host_read_reorder_report.txt`  
-  From `controller_host_read_reorder_tb`: programmed weights and addresses (weight `w` programmed with `pulse_num = w`), then out-of-order host `CMD_READ` transactions carrying the expected weight, with expected packet, `ann_address` (binary field breakdown in the log), mock memristor read data and `read_match` per step, plus one READ with a wrong expected weight (`read_match = 0`).
+  From `controller_host_read_reorder_tb`: programmed weights and addresses (weight `w` programmed with `pulse_num = w`), then out-of-order host `CMD_READ` transactions carrying the expected weight, with expected packet, the `sel_WL` / `sel_BL` bits during READ (held until `op_done`), mock memristor read data and `read_match` per step, plus one READ with a wrong expected weight (`read_match = 0`).
 
 ## `target/Controller/inf`
 
 - `controller_inf_buffer_flow_tb_log.txt`  
-  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1921-cycle `S_COMPUTE` (1 lane preload + 16 × 120) is compared cycle by cycle with a schedule model. Ends with a TB summary block.
+  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1185-cycle `S_COMPUTE` (1 lane preload + 16 × 74) is compared cycle by cycle with a schedule model. Ends with a TB summary block.
 
 ## `target/input_buffer`
 

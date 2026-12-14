@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// PI + ann_controller + input_buffer integration.
+// PI + ann_controller + input_buffer integration (Rev 8: WL / BL selectors).
 // Log: target/Controller/tb_pi_controller_integration.txt
 //------------------------------------------------------------------------------
 
@@ -27,7 +27,8 @@ module parallel_interface_controller_integration_tb;
     logic        ann_reset, op_done, busy;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
     logic        read_match;
-    logic [31:0] ann_address;
+    logic [NUM_WL-1:0] sel_WL;
+    logic [NUM_BL-1:0] sel_BL;
     logic [2:0]  pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [2:0]  buf_reg_ctrl;
@@ -47,12 +48,12 @@ module parallel_interface_controller_integration_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
-        .op_done(op_done), .ann_address(ann_address), .pulses(pulses),
+        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
         .weight_read_data(buf_data[3:0]),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
-        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data),
-        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .busy(busy)
+        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data), .buf_lanes(data_lanes),
+        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(), .busy(busy)
     );
 
     input_buffer u_input_buffer (
@@ -100,24 +101,27 @@ module parallel_interface_controller_integration_tb;
         repeat(2) @(posedge clk);
     end
 
-    // Expected ann_address word, built by hand from the packed address
-    // {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]} into
-    // {data[31:24], PE[23:22], SA[21:18], ROW[17:14], COL[13:8], rsvd[7:0]=0}
-    // (independent of the package pack helpers, then cross-checked against them).
-    function automatic logic [31:0] exp_word(logic [WEIGHT_ADDR_WIDTH-1:0] a, logic [7:0] d);
-        logic [1:0] pe;
-        logic [3:0] sa, rw;
-        logic [5:0] cl;
-        logic [31:0] w;
-        pe = a[15:14];
-        sa = a[13:10];
-        rw = a[9:6];
-        cl = a[5:0];
-        w  = {d, pe, sa, rw, cl, 8'h00};
-        if (w !== pack_ann_address(d, pe, sa, rw, cl))
-            $error("exp_word: hand-packed 0x%08h != pack_ann_address 0x%08h", w,
-                   pack_ann_address(d, pe, sa, rw, cl));
-        return w;
+    // Expected selector bits, computed by hand from the packed address
+    // {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]}: WL bit = SA*16 + ROW,
+    // BL bit = PE*64 + COL (independent of the package helpers, then
+    // cross-checked against wl_index / bl_index).
+    function automatic int exp_wl_bit(logic [WEIGHT_ADDR_WIDTH-1:0] a);
+        int b;
+        b = int'(a[13:10]) * 16 + int'(a[9:6]);
+        if (b != int'(wl_index(a))) $error("exp_wl_bit: %0d != wl_index %0d", b, wl_index(a));
+        return b;
+    endfunction
+
+    function automatic int exp_bl_bit(logic [WEIGHT_ADDR_WIDTH-1:0] a);
+        int b;
+        b = int'(a[15:14]) * 64 + int'(a[5:0]);
+        if (b != int'(bl_index(a))) $error("exp_bl_bit: %0d != bl_index %0d", b, bl_index(a));
+        return b;
+    endfunction
+
+    function automatic int lsb_idx(input logic [NUM_WL-1:0] v);
+        for (int i = 0; i < NUM_WL; i++) if (v[i]) return i;
+        return -1;
     endfunction
 
     function automatic string cmd_name(input logic [2:0] c);
@@ -207,13 +211,16 @@ module parallel_interface_controller_integration_tb;
         input logic [2:0] exp_pulse,
         input string ctx
     );
-        logic [31:0] exp, saw_word, host_pkt;
+        logic [31:0] host_pkt;
+        logic [NUM_WL-1:0] exp_wl;
+        logic [NUM_BL-1:0] exp_bl;
         logic [2:0]  saw_pulse;
         int to;
-        int busy_cycles;
+        int busy_cycles, mode_cycles, sel_bad;
         bit pulse_ok, word_ok;
         host_pkt = build_host_ann_word(d, a);
-        exp = exp_word(a, d);
+        exp_wl = NUM_WL'(1) << exp_wl_bit(a);
+        exp_bl = NUM_BL'(1) << exp_bl_bit(a);
         wait_until_idle(500_000);
         repeat(8) @(posedge clk);
         host_data = 0;
@@ -232,22 +239,27 @@ module parallel_interface_controller_integration_tb;
         host_cmd  = CMD_HIZ;
         @(posedge clk);
         wait (busy);
-        saw_word = '0;
         saw_pulse = '0;
         pulse_ok = 0;
-        word_ok = 0;
         to = 0;
         busy_cycles = 0;
+        mode_cycles = 0;
+        sel_bad = 0;
         while (busy) begin
             busy_cycles++;
             if (pulses === exp_pulse)
                 pulse_ok = 1;
-            if (pulses !== 3'b000)
+            if (pulses !== 3'b000) begin
                 saw_pulse = pulses;
-            if (ann_address !== '0)
-                saw_word = ann_address;
-            if (ann_address === exp)
-                word_ok = 1;
+                // while the mode is on: exactly the cell's WL and BL
+                mode_cycles++;
+                if (sel_WL !== exp_wl || sel_BL !== exp_bl) begin
+                    sel_bad++;
+                    if (sel_bad == 1)
+                        $fdisplay(fd, "  //   selector mismatch: WL bit %0d (%0d set) BL bit %0d (%0d set)",
+                                  lsb_idx(sel_WL), $countones(sel_WL), lsb_idx(sel_BL), $countones(sel_BL));
+                end
+            end
             @(posedge clk);
             to++;
             if (to > 500_000)
@@ -256,14 +268,15 @@ module parallel_interface_controller_integration_tb;
         $fdisplay(fd, "  // DUT: controller busy for %0d posedge cycles (then idle)", busy_cycles);
         $fdisplay(fd, "  //   pulses: expected %s (%b)  |  last non-zero saw %s (%b)  pulse_ok=%0b",
             pulse_name(exp_pulse), exp_pulse, pulse_name(saw_pulse), saw_pulse, pulse_ok);
-        $fdisplay(fd, "  //   ann_address: exp=0x%08h  saw_last_nonzero=0x%08h  saw_match_exp=%0b",
-            exp, saw_word, word_ok);
+        word_ok = (mode_cycles > 0) && (sel_bad == 0);
+        $fdisplay(fd, "  //   selectors: expected sel_WL bit %0d, sel_BL bit %0d one-hot  |  %0d/%0d mode cycles wrong",
+            exp_wl_bit(a), exp_bl_bit(a), sel_bad, mode_cycles);
         dump_buffer_snapshot(ctx);
         $fdisplay(fd, "  // Return to idle: busy=%0b", busy);
         if (!pulse_ok || !word_ok) begin
             fail_c++;
-            $fdisplay(fd, "FAIL %s  pulse_ok=%0b word_ok=%0b  saw_pulse=%b saw_word=0x%h  exp_word=0x%h",
-                      ctx, pulse_ok, word_ok, saw_pulse, saw_word, exp);
+            $fdisplay(fd, "FAIL %s  pulse_ok=%0b sel_ok=%0b  saw_pulse=%b",
+                      ctx, pulse_ok, word_ok, saw_pulse);
         end else begin
             pass_c++;
             $fdisplay(fd, "PASS %s", ctx);
@@ -286,13 +299,12 @@ module parallel_interface_controller_integration_tb;
         input logic [7:0] d,
         input string ctx
     );
-        logic [31:0] exp, saw_word, host_pkt;
+        logic [31:0] host_pkt;
         logic [2:0]  saw_pulse;
         int to;
-        int busy_cycles;
+        int busy_cycles, inf_cycles, sel_bad;
         bit pulse_ok, word_ok;
-        host_pkt = build_host_ann_word(d, a);
-        exp = exp_word('0, d);   // INF: no address toward the core (pixel only, PE/SA/ROW/COL = 0)
+        host_pkt = build_host_ann_word(d, a);   // INF: the address field is ignored
         wait_until_idle(500_000);
         repeat(8) @(posedge clk);
         host_data = '0;
@@ -306,12 +318,12 @@ module parallel_interface_controller_integration_tb;
         host_cmd  = CMD_INF;
         log_host_and_pi(host_pkt, CMD_INF, a);
         $fdisplay(fd, "  // INF: buffer loads %0d pixels (CTRL_DATA_LOAD), then COMPUTE issues INF pulses.", INPUT_VECTOR_LEN);
-        saw_word = '0;
         saw_pulse = '0;
         pulse_ok = 0;
-        word_ok = 0;
         to = 0;
         busy_cycles = 0;
+        inf_cycles = 0;
+        sel_bad = 0;
         fork
             begin : drive_inf_row
                 repeat(1 + INPUT_VECTOR_LEN) @(posedge clk);
@@ -323,14 +335,16 @@ module parallel_interface_controller_integration_tb;
                 wait (busy);
                 while (busy) begin
                     busy_cycles++;
-                    if (pulses === PULSE_MODE_INF)
+                    if (pulses === PULSE_MODE_INF) begin
                         pulse_ok = 1;
+                        // INF: rows = lanes, columns = one per 16-column group of every PE
+                        inf_cycles++;
+                        if (sel_WL !== data_lanes || $countones(sel_BL) != NUM_BL / NUM_COL_POS ||
+                            sel_BL !== {(NUM_BL / NUM_COL_POS){sel_BL[NUM_COL_POS-1:0]}})
+                            sel_bad++;
+                    end
                     if (pulses !== 3'b000)
                         saw_pulse = pulses;
-                    if (ann_address !== '0)
-                        saw_word = ann_address;
-                    if (ann_address === exp)
-                        word_ok = 1;
                     @(posedge clk);
                     to++;
                     if (to > 500_000)
@@ -341,14 +355,15 @@ module parallel_interface_controller_integration_tb;
         $fdisplay(fd, "  // DUT: controller busy for %0d posedge cycles (INF COLLECT + COMPUTE + ...)", busy_cycles);
         $fdisplay(fd, "  //   pulses: expected %s (%b)  |  last non-zero saw %s (%b)  pulse_ok=%0b",
             pulse_name(PULSE_MODE_INF), PULSE_MODE_INF, pulse_name(saw_pulse), saw_pulse, pulse_ok);
-        $fdisplay(fd, "  //   ann_address: exp=0x%08h  saw_last_nonzero=0x%08h  saw_match_exp=%0b  (INF may toggle word during COLLECT vs COMPUTE)",
-            exp, saw_word, word_ok);
+        word_ok = (inf_cycles == T_INF_MODE) && (sel_bad == 0);
+        $fdisplay(fd, "  //   INF mode %0d cycles (expected %0d): sel_WL = lanes, sel_BL = 1 column per group, %0d cycles wrong",
+            inf_cycles, T_INF_MODE, sel_bad);
         dump_buffer_snapshot(ctx);
         $fdisplay(fd, "  // Return to idle: busy=%0b", busy);
         if (!pulse_ok || !word_ok) begin
             fail_c++;
-            $fdisplay(fd, "FAIL %s  saw_inf_pulse=%0b saw_match_word=%0b saw_pulse=%b saw_word=0x%h exp_word=0x%h",
-                      ctx, pulse_ok, word_ok, saw_pulse, saw_word, exp);
+            $fdisplay(fd, "FAIL %s  saw_inf_pulse=%0b sel_ok=%0b saw_pulse=%b",
+                      ctx, pulse_ok, word_ok, saw_pulse);
         end else begin
             pass_c++;
             $fdisplay(fd, "PASS %s", ctx);
@@ -421,9 +436,10 @@ module parallel_interface_controller_integration_tb;
         $fdisplay(fd, "// PI + controller + input_buffer integration (verbose report)");
         $fdisplay(fd, "//");
         $fdisplay(fd, "// Per case: host 32b + host_cmd | PI->controller (valid,data,address,cmd) |");
-        $fdisplay(fd, "//   busy cycle count | pulses + ann_address (exp vs saw) | input_buffer 16x16 dump | idle.");
+        $fdisplay(fd, "//   busy cycle count | pulses + sel_WL / sel_BL (exp vs saw) | input_buffer 16x16 dump | idle.");
         $fdisplay(fd, "// Address (16b packed): {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]}");
-        $fdisplay(fd, "// ann_address / host_data: {data[31:24], PE[23:22], SA[21:18], ROW[17:14], COL[13:8], rsvd[7:0]=0}");
+        $fdisplay(fd, "// host_data: {data[31:24], PE[23:22], SA[21:18], ROW[17:14], COL[13:8], rsvd[7:0]=0}");
+        $fdisplay(fd, "// Selectors: sel_WL bit = SA*16 + ROW, sel_BL bit = PE*64 + COL");
         $fdisplay(fd, "");
         wait(rst_n);
         repeat(6) @(posedge clk);

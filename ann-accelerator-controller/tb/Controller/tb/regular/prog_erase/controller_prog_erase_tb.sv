@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// controller_prog_erase_tb  (Rev 6)
+// controller_prog_erase_tb  (Rev 8)
 //------------------------------------------------------------------------------
 // PROG / ERASE with the external pulse count, driven directly on the
 // controller's parallel-interface side.  The DUT uses non-default pulse
@@ -7,7 +7,8 @@
 // follows the parameters; the default values are covered by the wrapper tb.
 //
 //   C1  PROG  pulse_num = 1, 4, 255: pulse count, width TPROG, gap PULSE_GAP,
-//       train length N*T + (N-1)*G, ann_address = {payload, addr, 0},
+//       train length N*T + (N-1)*G, sel_WL / sel_BL one-hot at the cell
+//       (bits SA*16+ROW / PE*64+COL) from PE_SELECT to the end,
 //       no READ pulse (no verify), sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK
 //       -> COMPLETE -> S_IDLE
 //  C2  ERASE pulse_num = 1, 3: same, ERASE code, width TERASE
@@ -52,7 +53,8 @@ module controller_prog_erase_tb;
 
     // Controller outputs
     logic                        ann_reset, busy, op_timeout, read_match, read_done;
-    logic [WORD_WIDTH-1:0]       ann_address;
+    logic [NUM_WL-1:0]           sel_WL;
+    logic [NUM_BL-1:0]           sel_BL;
     logic [2:0]                  pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [2:0]                  buf_reg_ctrl;
@@ -70,14 +72,14 @@ module controller_prog_erase_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(data), .address(address), .cmd(cmd),
         .pulse_num(pulse_num),
-        .ann_reset(ann_reset), .op_done(op_done), .ann_address(ann_address), .pulses(pulses),
+        .ann_reset(ann_reset), .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
         .weight_read_data(weight_read_data),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel), .buf_data_out(buf_data_out),
-        .buf_ready(1'b1), .buf_data('0),
+        .buf_ready(1'b1), .buf_data('0), .buf_lanes('0),
         .inf_start(), .dsa_clear(), .tree_start(), .col_sel(), .compute_done(),
         .op_timeout(op_timeout),
-        .read_data(read_data), .read_match(read_match), .read_done(read_done),
+        .read_data(read_data), .read_match(read_match), .read_done(read_done), .read_addr(),
         .busy(busy)
     );
 
@@ -96,7 +98,7 @@ module controller_prog_erase_tb;
                      (wait_cnt >= op_delay);
 
     //--------------------------------------------------------------------------
-    // Monitor: pulses, widths, gaps, ann_address, sub-FSM order
+    // Monitor: pulses, widths, gaps, selectors, sub-FSM order
     //--------------------------------------------------------------------------
     int fd;
     int n_pass = 0, n_fail = 0;
@@ -110,7 +112,7 @@ module controller_prog_erase_tb;
     int pulse_before_done, cyc;
     int run_len, hiz_len;
     logic [2:0] mon_q;
-    logic [WORD_WIDTH-1:0] exp_word;
+    logic [WEIGHT_ADDR_WIDTH-1:0] exp_addr;
     pe_state_t seen [$];
 
     task automatic clear_mon();
@@ -125,7 +127,10 @@ module controller_prog_erase_tb;
         cyc++;
         if (busy) begin
             busy_cyc++;
-            if (ann_address !== exp_word) word_err++;
+            // selectors: the cell's WL / BL only, from the cycle after accept
+            if (dut.pe_state != PE_HIZ &&
+                (sel_WL !== NUM_WL'(1) << wl_index(exp_addr) ||
+                 sel_BL !== NUM_BL'(1) << bl_index(exp_addr))) word_err++;
             if (seen.size() == 0 || seen[$] != dut.pe_state) seen.push_back(dut.pe_state);
         end
         if (pulses !== mon_q) begin
@@ -178,7 +183,7 @@ module controller_prog_erase_tb;
         exp_len = n * t + (n - 1) * GAP;
         $fdisplay(fd, "\n--- %s pulse_num=%0d payload=0x%02h addr=0x%04h ---", nm, n, d, a);
         clear_mon();
-        exp_word = pack_ann_word(d, a);
+        exp_addr = a;
         pulse_num = PULSE_NUM_WIDTH'(n);
         send(c, d, a);
         wait_idle();
@@ -189,7 +194,8 @@ module controller_prog_erase_tb;
         check(last_act - first_act + 1 == exp_len,
               $sformatf("%s: train length %0d cycles (expected N*T + (N-1)*G = %0d)", nm, last_act - first_act + 1, exp_len));
         check(n_read == 0, $sformatf("%s: no READ pulse (no verify step)", nm));
-        check(word_err == 0, $sformatf("%s: ann_address = {payload, addr, 0x00} while busy", nm));
+        check(word_err == 0, $sformatf("%s: sel_WL bit %0d / sel_BL bit %0d only, from PE_SELECT on", nm,
+                                       wl_index(a), bl_index(a)));
         check(seen.size() == 5 && seen[0] == PE_HIZ && seen[1] == PE_SELECT && seen[2] == PE_PULSE &&
               seen[3] == PE_WAIT_ACK && seen[4] == PE_COMPLETE,
               $sformatf("%s: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (%0d states)", nm, seen.size()));
@@ -228,7 +234,7 @@ module controller_prog_erase_tb;
         // C4: latched pulse_num
         $fdisplay(fd, "\n--- pulse_num latched at accept ---");
         clear_mon();
-        exp_word = pack_ann_word(8'h00, pack_ann_addr(2'd2, 4'd2, 4'd2, 6'd2));
+        exp_addr = pack_ann_addr(2'd2, 4'd2, 4'd2, 6'd2);
         pulse_num = 8'd2;
         send(CMD_PROG, 8'h00, pack_ann_addr(2'd2, 4'd2, 4'd2, 6'd2));
         pulse_num = 8'd7;                                   // after accept
@@ -239,7 +245,7 @@ module controller_prog_erase_tb;
         $fdisplay(fd, "\n--- op_done delayed by 10 cycles ---");
         op_delay = 10;
         clear_mon();
-        exp_word = pack_ann_word(8'h00, pack_ann_addr(2'd0, 4'd3, 4'd3, 6'd3));
+        exp_addr = pack_ann_addr(2'd0, 4'd3, 4'd3, 6'd3);
         pulse_num = 8'd2;
         send(CMD_ERASE, 8'h00, pack_ann_addr(2'd0, 4'd3, 4'd3, 6'd3));
         begin
@@ -259,7 +265,7 @@ module controller_prog_erase_tb;
         $fdisplay(fd, "\n--- op_done never arrives ---");
         op_delay = -1;
         clear_mon();
-        exp_word = pack_ann_word(8'h00, pack_ann_addr(2'd3, 4'd3, 4'd3, 6'd3));
+        exp_addr = pack_ann_addr(2'd3, 4'd3, 4'd3, 6'd3);
         pulse_num = 8'd5;
         send(CMD_PROG, 8'h00, pack_ann_addr(2'd3, 4'd3, 4'd3, 6'd3));
         wait_idle();

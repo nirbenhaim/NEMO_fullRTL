@@ -1,9 +1,11 @@
 //------------------------------------------------------------------------------
-// Host READ reorder + READ-compare check (Rev 6): program 8 cells at 8
+// Host READ reorder + READ-compare check (Rev 8): program 8 cells at 8
 // addresses (weight w = w PROG pulses, pulse_num = w; the mock cell steps +1
 // per PROG pulse), then CMD_READ in permuted order with the expected weight in
 // the payload -> read_data and read_match = 1; finally one READ with a wrong
 // expected weight -> read_match = 0.
+// Rev 8: the mock core finds the cell from the one-hot selectors (sel_WL bit
+// SA*16+ROW, sel_BL bit PE*64+COL); READ mode lasts until the mock op_done.
 // Report: target/Controller/read/controller_host_read_reorder_report.txt
 //------------------------------------------------------------------------------
 
@@ -32,7 +34,8 @@ module controller_host_read_reorder_tb;
     logic        ann_reset, op_done, busy;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
     logic        read_match;
-    logic [31:0] ann_address;
+    logic [NUM_WL-1:0] sel_WL;
+    logic [NUM_BL-1:0] sel_BL;
     logic [2:0]  pulses;
     logic [BUFFER_ADDR_WIDTH-1:0] buf_reg_add;
     logic [2:0]  buf_reg_ctrl;
@@ -58,8 +61,20 @@ module controller_host_read_reorder_tb;
     logic [ROW_ID_WIDTH-1:0] dec_row;
     logic [COL_ID_WIDTH-1:0] dec_col;
 
+    // Cell picked by the selectors: lowest set bit of sel_WL / sel_BL
+    function automatic int lsb_idx(input logic [NUM_WL-1:0] v);
+        for (int i = 0; i < NUM_WL; i++) if (v[i]) return i;
+        return 0;
+    endfunction
+
     always_comb begin
-        ann_address_decode(ann_address, dec_blk, dec_sb, dec_row, dec_col);
+        int wl, bl;
+        wl = lsb_idx(sel_WL);
+        bl = lsb_idx(sel_BL);
+        dec_blk = PE_ID_WIDTH'(bl / SA_COLS);
+        dec_col = COL_ID_WIDTH'(bl % SA_COLS);
+        dec_sb  = SA_ID_WIDTH'(wl / SA_ROWS);
+        dec_row = ROW_ID_WIDTH'(wl % SA_ROWS);
         actual_from_ann = ann_weight_matrix[dec_blk][dec_sb][dec_row][dec_col];
     end
 
@@ -74,12 +89,12 @@ module controller_host_read_reorder_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
-        .op_done(op_done), .ann_address(ann_address), .pulses(pulses),
+        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
         .weight_read_data(weight_read_data_mock),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
-        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data),
-        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .busy(busy)
+        .buf_data_out(buf_data_out), .buf_ready(buf_ready), .buf_data(buf_data), .buf_lanes(data_lanes),
+        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(), .busy(busy)
     );
 
     input_buffer u_buf (
@@ -107,7 +122,7 @@ module controller_host_read_reorder_tb;
                 op_done <= 1'b1;
                 op_done_cnt <= 0;
             end else if (busy && pulses == PULSE_MODE_READ) begin
-                if (op_done_cnt >= PULSE_TOTAL_READ - 1) begin
+                if (op_done_cnt >= 2) begin                // op_done in the 4th READ cycle (registered)
                     op_done <= 1;
                     op_done_cnt <= 0;
                 end else begin
@@ -137,12 +152,8 @@ module controller_host_read_reorder_tb;
                         for (int c = 0; c < SA_COLS; c++)
                             ann_weight_matrix[b][sb][r][c] <= 4'b0;
         end else if (in_prog_core_phase) begin
-            automatic logic [PE_ID_WIDTH-1:0]  lb;
-            automatic logic [SA_ID_WIDTH-1:0]  lsb;
-            automatic logic [ROW_ID_WIDTH-1:0] lr;
-            automatic logic [COL_ID_WIDTH-1:0] lc;
-            ann_address_decode(ann_address, lb, lsb, lr, lc);
-            ann_weight_matrix[lb][lsb][lr][lc] <= ann_weight_matrix[lb][lsb][lr][lc] + 1'b1;
+            ann_weight_matrix[dec_blk][dec_sb][dec_row][dec_col] <=
+                ann_weight_matrix[dec_blk][dec_sb][dec_row][dec_col] + 1'b1;
         end
     end
 
@@ -176,17 +187,15 @@ module controller_host_read_reorder_tb;
         @(posedge clk);
     endtask
 
-    function automatic string ann_word_bin32(logic [31:0] w);
-        return $sformatf("%08b-%02b-%04b-%04b-%06b-%08b",
-            w[31:24], w[23:22], w[21:18], w[17:14], w[13:8], w[7:0]);
-    endfunction
 
     int fd;
     int pass_c, fail_c;
 
     task automatic log_one_read(int step_num, int prog_ix, logic [WEIGHT_ADDR_WIDTH-1:0] addr, logic [3:0] exp_w);
         logic [31:0] host_pkt;
-        logic [31:0] saw_word;
+        logic [NUM_WL-1:0] saw_wl, exp_wl;
+        logic [NUM_BL-1:0] saw_bl, exp_bl;
+        int          read_cyc;
         logic [3:0]  saw_adc;
         bit          saw_read_state;
         int          to;
@@ -198,7 +207,11 @@ module controller_host_read_reorder_tb;
         $fdisplay(fd, "// Expected mock memristor weight at this cell: %0d (4b)", exp_w);
 
         pulse_host_ann(CMD_READ, {4'h0, exp_w}, addr);
-        saw_word = '0;
+        saw_wl   = '0;
+        saw_bl   = '0;
+        exp_wl   = NUM_WL'(1) << wl_index(addr);
+        exp_bl   = NUM_BL'(1) << bl_index(addr);
+        read_cyc = 0;
         saw_adc  = '0;
         saw_read_state = 0;
         to = 0;
@@ -211,14 +224,17 @@ module controller_host_read_reorder_tb;
             end
             to = 0;
             while (busy) begin
-                if (dut.state == S_READ) begin
+                if (pulses == PULSE_MODE_READ) begin
                     saw_read_state = 1;
-                    saw_word = ann_address;
-                    saw_adc  = weight_read_data_mock;
+                    read_cyc++;
+                    saw_wl  = sel_WL;
+                    saw_bl  = sel_BL;
+                    saw_adc = weight_read_data_mock;
                     if (!logged_s_read_line) begin
                         logged_s_read_line = 1;
-                        $fdisplay(fd, "[%0t] DUT in S_READ: pulses=%03b ann_address=0x%08h (0b%s) weight_read_data(mock)=%0d",
-                                  $time, pulses, ann_address, ann_word_bin32(ann_address), weight_read_data_mock);
+                        $fdisplay(fd, "[%0t] READ mode: pulses=%03b sel_WL bit %0d (%0d set) sel_BL bit %0d (%0d set) weight_read_data(mock)=%0d",
+                                  $time, pulses, lsb_idx(sel_WL), $countones(sel_WL),
+                                  lsb_idx(sel_BL), $countones(sel_BL), weight_read_data_mock);
                     end
                 end
                 @(posedge clk);
@@ -228,23 +244,25 @@ module controller_host_read_reorder_tb;
         end
         if (!saw_read_state) begin
             fail_c++;
-            $fdisplay(fd, "FAIL: never entered S_READ");
+            $fdisplay(fd, "FAIL: never saw READ mode");
         end else if (saw_adc !== exp_w) begin
             fail_c++;
             $fdisplay(fd, "FAIL: weight_read_data %0d != expected programmed %0d", saw_adc, exp_w);
-        end else if (saw_word !== host_pkt) begin
+        end else if (saw_wl !== exp_wl || saw_bl !== exp_bl) begin
             fail_c++;
-            $fdisplay(fd, "FAIL: ann_address 0x%08h != expected packed host 0x%08h", saw_word, host_pkt);
-        end else if (saw_word !== {4'h0, exp_w, addr, 8'h00}) begin
-            // Independent of package helpers: {data[31:24], addr[23:8], rsvd[7:0]=0}
+            $fdisplay(fd, "FAIL: selectors WL bit %0d (%0d set) BL bit %0d (%0d set), expected WL %0d BL %0d one-hot",
+                      lsb_idx(saw_wl), $countones(saw_wl), lsb_idx(saw_bl), $countones(saw_bl),
+                      wl_index(addr), bl_index(addr));
+        end else if (read_cyc != 4) begin
             fail_c++;
-            $fdisplay(fd, "FAIL: ann_address 0x%08h != {data,addr16,8'h00} 0x%08h", saw_word, {4'h0, exp_w, addr, 8'h00});
+            $fdisplay(fd, "FAIL: READ mode %0d cycles (expected 4: held until the mock op_done)", read_cyc);
         end else if (dut.read_data !== exp_w || read_match !== 1'b1) begin
             fail_c++;
             $fdisplay(fd, "FAIL: read_data=%0d read_match=%0b (expected %0d / 1)", dut.read_data, read_match, exp_w);
         end else begin
             pass_c++;
-            $fdisplay(fd, "PASS: READ returned consistent ann_address and mock ADC data, read_match=1");
+            $fdisplay(fd, "PASS: READ mode 4 cycles (until op_done), sel_WL bit %0d / sel_BL bit %0d only, mock ADC data, read_match=1",
+                      wl_index(addr), bl_index(addr));
         end
         $fdisplay(fd, "");
     endtask
@@ -280,9 +298,9 @@ module controller_host_read_reorder_tb;
         $fdisplay(fd, "//==============================================================================");
         $fdisplay(fd, "// controller_host_read_reorder_tb");
         $fdisplay(fd, "// Program %0d weights, then CMD_READ in non-sequential order (by program index).", N_WEIGHTS);
-        $fdisplay(fd, "// ann_address fields: data[31:24]-PE[23:22]-SA[21:18]-ROW[17:14]-COL[13:8]-rsvd[7:0] (binary in samples)");
         $fdisplay(fd, "// Packed address (16b): {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]}");
-        $fdisplay(fd, "// Pulse: READ=001. Mock ADC = ann_weight_matrix cell selected by ann_address decode.");
+        $fdisplay(fd, "// Selectors: sel_WL bit = SA*16+ROW, sel_BL bit = PE*64+COL (one-hot during PROG / READ)");
+        $fdisplay(fd, "// Mode READ=001 until op_done (mock: op_done in the 4th cycle). Mock ADC = cell picked by the selectors.");
         $fdisplay(fd, "//==============================================================================");
         $fdisplay(fd, "");
 

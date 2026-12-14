@@ -24,9 +24,10 @@ add wave -noupdate -radix symbolic $DUT/pe_state
 add wave -noupdate -unsigned $DUT/pe_num_reg
 add wave -noupdate -unsigned $DUT/pe_left
 
-add wave -noupdate -divider {Pulses_and_ANN_word}
+add wave -noupdate -divider {Mode_and_selectors}
 add wave -noupdate -radix binary $TB/pulses
-add wave -noupdate -radix binary $TB/ann_address
+add wave -noupdate -radix hex $TB/sel_WL
+add wave -noupdate -radix hex $TB/sel_BL
 
 configure wave -namecolwidth 260
 configure wave -valuecolwidth 100
