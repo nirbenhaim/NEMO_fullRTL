@@ -9,4 +9,5 @@
 // Controller package and RTL
 ../common/ann_arch_pkg.sv
 controller_pkg.sv
+analog_clk_gate.sv
 controller.sv

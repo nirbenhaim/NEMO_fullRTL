@@ -168,6 +168,12 @@
 //       a column 8 x 8 + 10 = 74 cycles and one inference 1 + 16 x 74 =
 //       1185 compute cycles.  act_start is still timed from the 8th
 //       tree_result_valid, so nothing else in the wrapper changes.
+//  [49] New output analog_data_clk: clock for the analog section, made by
+//       the controller.  It runs only while pulses != HIZ (mode and
+//       selectors valid) and is the inverted clk, so each rising edge is
+//       half a cycle after the data changes: one edge per mode cycle.
+//       Low while the mode is HIZ.  Glitch-free (latch-based gate,
+//       analog_clk_gate.sv; use the library clock-gating cell in synthesis).
 //
 //  CLEAN-UP – dead logic from Roman's interface review (2026-12)
 //  ──────────────────────────────────────────────────────────────
@@ -280,6 +286,7 @@ module nemo_top_wrapper #(
     output logic [ann_arch_pkg::NUM_WL-1:0]              sel_WL,         // row selectors,    bit = SA*16 + ROW
     output logic [ann_arch_pkg::NUM_BL-1:0]              sel_BL,         // column selectors, bit = PE*64 + COL
     output logic [2:0]                                   pulses,         // cell mode s2 s1 s0: HIZ/READ/PROG/ERASE/INF
+    output logic                                         analog_data_clk, // clock for the analog: ~clk while pulses != HIZ, else 0
 
     input  logic                                         op_done,        // PROG/ERASE handshake, end of READ
     input  logic [ann_arch_pkg::ANN_WEIGHT_WIDTH-1:0]    weight_read_data,
@@ -585,6 +592,7 @@ module nemo_top_wrapper #(
         .sel_WL           (sel_WL),
         .sel_BL           (sel_BL),
         .pulses           (pulses),           // = s2 s1 s0 of every cell
+        .analog_data_clk  (analog_data_clk),  // analog clock, runs while the mode is valid
         // Input buffer
         .buf_reg_add      (buf_reg_add),
         .buf_reg_ctrl     (buf_reg_ctrl),

@@ -32,6 +32,13 @@
 //     DSA of a plane overlap the next plane's conversion (PULSE_NUM_INF
 //     removed).  See controller_pkg for the schedule.
 //
+//   - analog_data_clk: clock for the analog section.  It runs only while
+//     the mode is not HIZ (the mode and selectors are valid) and is the
+//     inverted core clock, so its rising edge is in the middle of each
+//     data cycle: one rising edge per mode cycle (PROG / ERASE: TPROG /
+//     TERASE per pulse, READ: until op_done, INF: 8 per bit-plane).  Made
+//     by the glitch-free gate analog_clk_gate.
+//
 // Glitch rules for the selectors: they change only while the mode is HIZ
 // (PROG / ERASE / READ set-up and release), or come straight from flops (INF
 // rows = registered input lanes, INF columns = registered one-hot).
@@ -92,6 +99,7 @@ module ann_controller #(
     output logic [NUM_WL-1:0]             sel_WL,    // row selectors,    bit = SA*16 + ROW
     output logic [NUM_BL-1:0]             sel_BL,    // column selectors, bit = PE*64 + COL
     output logic [2:0]                    pulses,    // cell mode s2 s1 s0 (pulses[0] = s0)
+    output logic                          analog_data_clk, // analog clock: ~clk while pulses != HIZ, else 0
 
     // Weight read from the addressed cell (sampled with op_done in a READ)
     input  logic [WEIGHT_WIDTH-1:0]       weight_read_data,
@@ -268,6 +276,19 @@ module ann_controller #(
         else if (inf_on)
             pulses = PULSE_MODE_INF;
     end
+
+    //--------------------------------------------------------------------------
+    // Analog clock: runs while the mode (and the selectors) are valid
+    //--------------------------------------------------------------------------
+    // Enable = mode is not HIZ.  The gate latches it while clk is high, so
+    // the decode of 'pulses' may settle freely; the output is ~clk, i.e. its
+    // rising edges fall in the middle of the data cycles.
+    analog_clk_gate u_analog_clk_gate (
+        .clk   (clk),
+        .rst_n (rst_n),
+        .en    (pulses != PULSE_MODE_HIZ),
+        .gclk  (analog_data_clk)
+    );
 
     //--------------------------------------------------------------------------
     // WL / BL selectors

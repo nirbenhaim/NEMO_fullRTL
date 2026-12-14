@@ -53,3 +53,20 @@ to INF?
 
 The PROG payload (target weight) is no longer sent to the core, because the
 `pulse_num` pad sets the level. Confirm that the core needs no target value.
+
+### O5. Analog clock `analog_data_clk`
+
+The controller now outputs `analog_data_clk` for the analog section. As built:
+
+- It runs only while the mode (`pulses`) is not HIZ, so it starts with the
+  first cycle of valid mode and selectors and stops when the mode returns to
+  HIZ. It is low otherwise.
+- It is the inverted core clock: each rising edge comes half a cycle after the
+  mode and selectors change, in the middle of the data. There is one rising
+  edge per mode cycle: `TPROG` / `TERASE` per PROG / ERASE pulse, one per READ
+  cycle until `op_done`, and 8 per INF bit-plane.
+
+**Question:** is this the clock the analog side expects? In particular:
+should it also run in the HIZ gaps between PROG / ERASE pulses or while the
+selectors are set up, and should the analog sample on its rising edge (middle
+of the data) or on the same edge as the core clock?

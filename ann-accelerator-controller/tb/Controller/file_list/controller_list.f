@@ -18,5 +18,6 @@ rtl/Input_Buffer/input_buffer.sv
 
 // Controller RTL
 rtl/Controller/controller_pkg.sv
+rtl/Controller/analog_clk_gate.sv
 rtl/Controller/controller.sv
 

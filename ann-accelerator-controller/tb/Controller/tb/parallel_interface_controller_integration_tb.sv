@@ -47,7 +47,7 @@ module parallel_interface_controller_integration_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
-        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
+        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses), .analog_data_clk(),
         .weight_read_data(4'h0),   // READ value not checked here
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),

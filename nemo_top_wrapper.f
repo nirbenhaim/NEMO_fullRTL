@@ -22,6 +22,7 @@ ann-accelerator-controller/rtl/Input_Buffer/input_buffer.sv
 
 // Controller
 ann-accelerator-controller/rtl/Controller/controller_pkg.sv
+ann-accelerator-controller/rtl/Controller/analog_clk_gate.sv
 ann-accelerator-controller/rtl/Controller/controller.sv
 
 // Top-level wrapper

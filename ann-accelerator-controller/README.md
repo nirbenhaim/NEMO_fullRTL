@@ -16,7 +16,14 @@ pulse trains required for in-memory computing.
 The design implements a host-driven controller (`ann_controller`) that decodes
 5 commands and drives a Y-Flash array through the WL / BL mux selectors
 (`sel_WL[255:0]`, `sel_BL[255:0]`) and a 3-bit cell mode (`pulses[2:0]` =
-s2 s1 s0, common to every cell):
+s2 s1 s0, common to every cell). It also outputs `analog_data_clk`, the
+clock for the analog section: the inverted core clock, running only while
+the mode is not HIZ (one rising edge per mode cycle, in the middle of the
+data), low otherwise. It comes from the glitch-free gate
+`rtl/Controller/analog_clk_gate.sv` (replace with the library clock-gating
+cell for synthesis).
+
+Commands:
 
 | Command | Code (`cmd[2:0]`) | Action |
 |---------|-------------------|--------|
@@ -56,7 +63,7 @@ Three RTL blocks compose the system (see `tb/Controller/tb/parallel_interface_co
         │ parallel_interface │  decodes packed host word → data/address/cmd/valid
         └─────────┬──────────┘
                   │ valid, data[7:0], address[15:0] {PE,SA,ROW,COL}, cmd[2:0]
-        ┌─────────▼──────────┐         pulses[2:0], sel_WL[255:0], sel_BL[255:0]
+        ┌─────────▼──────────┐         pulses[2:0], sel_WL, sel_BL, analog_data_clk
         │   ann_controller   │ ───────────────────────────────────────►  ANN / Y-Flash core
         │  (main + sub-FSMs) │ ◄─── op_done, weight_read_data[3:0] ───────
         └─────────┬──────────┘

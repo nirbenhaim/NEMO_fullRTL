@@ -112,6 +112,7 @@ module nemo_top_wrapper_tb;
     logic [NUM_WL-1:0]             sel_WL;
     logic [NUM_BL-1:0]             sel_BL;
     logic [2:0]                    pulses;
+    logic                          analog_data_clk;
     logic                          op_done;
     logic [ANN_WEIGHT_WIDTH-1:0]   weight_read_data;
 
@@ -133,6 +134,7 @@ module nemo_top_wrapper_tb;
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
         .ann_reset(ann_reset), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
+        .analog_data_clk(analog_data_clk),
         .op_done(op_done), .weight_read_data(weight_read_data),
         .dsa_clear(dsa_clear), .start(start), .act_start(act_start),
         .host_pe_addr(), .host_col_addr(),
@@ -388,6 +390,36 @@ module nemo_top_wrapper_tb;
     int          tv_in_col = 0;
     int          col_changes = 0;
     logic [COL_SEL_WIDTH-1:0] col_q = '0;
+
+    // Analog clock (analog_data_clk): one rising edge per non-HIZ mode cycle,
+    // at the falling edge of clk (middle of the data), full half-period
+    // pulses, low while the mode is HIZ.
+    int          aclk_edges = 0, mode_cycles = 0;
+    int          aclk_phase_err = 0, aclk_hiz_err = 0, aclk_width_err = 0, aclk_x_err = 0;
+    int          aclk_edges_read = 0, aclk_edges_prog = 0, aclk_edges_erase = 0, aclk_edges_inf = 0;
+    realtime     t_aclk_rise = 0;
+
+    always @(negedge clk)
+        if (dut.rst_n_clk && pulses != P_HIZ) mode_cycles++;
+    always @(posedge analog_data_clk) begin
+        aclk_edges++;
+        t_aclk_rise = $realtime;
+        if (clk !== 1'b0) aclk_phase_err++;            // must be the falling edge of clk
+        if (pulses == P_HIZ) aclk_hiz_err++;            // only while the mode is valid
+        case (pulses)
+            P_READ:  aclk_edges_read++;
+            P_PROG:  aclk_edges_prog++;
+            P_ERASE: aclk_edges_erase++;
+            P_INF:   aclk_edges_inf++;
+            default: ;
+        endcase
+    end
+    always @(negedge analog_data_clk)
+        if (dut.rst_n_clk && ($realtime - t_aclk_rise) != CLK_HALF) aclk_width_err++;
+    always @(negedge clk) begin
+        if (dut.rst_n_clk && $isunknown(analog_data_clk)) aclk_x_err++;
+        if (dut.rst_n_clk && pulses == P_HIZ && analog_data_clk !== 1'b0) aclk_hiz_err++;
+    end
 
     // PISO observation (T9)
     int          piso_n = 0;
@@ -1075,6 +1107,15 @@ module nemo_top_wrapper_tb;
         check(sel_setup_err == 0,  "selectors set before PROG / ERASE / READ mode starts");
         check(sel_release_err == 0,"selectors released only after PROG / ERASE / READ mode ends");
         check(sel_idle_err == 0,   "selectors 0 while the controller is idle");
+        check(aclk_edges == mode_cycles && mode_cycles > 0,
+              $sformatf("analog_data_clk: one rising edge per non-HIZ mode cycle (%0d edges, %0d mode cycles)", aclk_edges, mode_cycles));
+        check(aclk_edges_read == read_cyc && aclk_edges_prog == prog_cyc && aclk_edges_erase == erase_cyc && aclk_edges_inf == inf_cyc,
+              $sformatf("analog_data_clk edges per mode: READ %0d/%0d PROG %0d/%0d ERASE %0d/%0d INF %0d/%0d",
+                        aclk_edges_read, read_cyc, aclk_edges_prog, prog_cyc, aclk_edges_erase, erase_cyc, aclk_edges_inf, inf_cyc));
+        check(aclk_phase_err == 0, "analog_data_clk rises at the falling edge of clk (middle of the data cycle)");
+        check(aclk_hiz_err == 0,   "analog_data_clk low while the mode is HIZ");
+        check(aclk_width_err == 0, "analog_data_clk pulses are a full half period (no glitches)");
+        check(aclk_x_err == 0,     "analog_data_clk never X after reset");
 
         $display("\n==============================================================");
         $display(" SUMMARY: %0d passed, %0d failed", n_pass, n_fail);
