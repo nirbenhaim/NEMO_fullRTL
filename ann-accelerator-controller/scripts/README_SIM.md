@@ -145,9 +145,9 @@ After running simulations, check the `target/` directory:
 - **`target/Controller/inf/controller_inf_buffer_flow_tb_log.txt`**: INF collect + `S_COMPUTE` schedule trace from `controller_inf_buffer_flow_tb`
 - **`target/Controller/tb_pi_controller_integration.txt`**: PI + controller integration log from `parallel_interface_controller_integration_tb`
 
-### PROG/ERASE pulse count (`pulse_num`)
+### PROG/ERASE pulse count and width (`pulse_num`, `pulse_width`)
 
-The number of PROG/ERASE pulses is not a parameter or a table: it comes from the external `pulse_num[7:0]` input (pad / FPGA) and is latched when the command is accepted. The controller plays **N = `pulse_num`** pulses of `TPROG` (PROG) or `TERASE` (ERASE) cycles with **`PULSE_GAP` HIZ between pulses** (`pulse_total = N*T + (N-1)*PULSE_GAP`). `pulse_num = 0` means the command is ignored (no pulse, never busy). There is no verify step; the host checks a cell with a READ whose payload carries the expected weight (`read_match`).
+The number of PROG/ERASE pulses and their width are not parameters or tables: they come from the external inputs `pulse_num[7:0]` and `pulse_width[7:0]` (pads / FPGA) and are latched when the command is accepted. The controller plays **N = `pulse_num`** pulses of **W = `pulse_width`** clk cycles (the same input for PROG and ERASE) with **`PULSE_GAP` HIZ between pulses** (`pulse_total = N*W + (N-1)*PULSE_GAP`). `pulse_num = 0` or `pulse_width = 0` means the command is ignored (no pulse, never busy). There is no verify step; the host checks a cell with a READ whose payload carries the expected weight (`read_match`).
 
 ## Troubleshooting
 

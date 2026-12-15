@@ -28,7 +28,7 @@ python scripts/run_sim.py compile -m Parallel_Interface -t verif
 
 ### `controller_prog_erase_tb`
 
-- **Tests:** PROG / ERASE with the external `pulse_num` count, driven directly on the controller (non-default `TPROG = 3`, `TERASE = 4`, `PULSE_GAP = 2`): pulse count, width and gap, train length `N*T + (N-1)*G`, one-hot `sel_WL` / `sel_BL` at the cell, no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`; `pulse_num = 0` ignored; `pulse_num` latched at accept; `op_done` handshake; watchdog abort / `op_timeout`.
+- **Tests:** PROG / ERASE with the external `pulse_num` count and `pulse_width` width, driven directly on the controller (`pulse_width` = 3 for PROG, 4 for ERASE, plus the extremes 1 and 255; non-default `PULSE_GAP = 2`): pulse count, width = `pulse_width` and gap, train length `N*T + (N-1)*G`, one-hot `sel_WL` / `sel_BL` at the cell, no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`; `pulse_num = 0` or `pulse_width = 0` ignored; `pulse_num` and `pulse_width` latched at accept; `op_done` handshake; watchdog abort / `op_timeout`.
 - **Report:** `target/Controller/prog_erase/controller_prog_erase_report.txt`
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_prog_erase_tb`
 
@@ -39,7 +39,7 @@ python scripts/run_sim.py compile -m Parallel_Interface -t verif
 
 ### `controller_inf_buffer_flow_tb`
 
-- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts; every cycle of the 1185-cycle `S_COMPUTE` (1 lane preload + 16 × 74, pipelined bit-steps, mode INF throughout) is compared with a schedule model, including `sel_WL` = lanes and the `sel_BL` column groups.
+- **Tests:** INF host-packet flow into `input_buffer`: shows data-load writes during collect phase, row0 content evolution, and bit-serial `D0..D7` output once compute starts; every cycle of the 289-cycle `S_COMPUTE` (1 lane preload + 16 × 18, 1-cycle pipelined bit-steps, mode INF throughout) is compared with a schedule model, including `sel_WL` = lanes, the `sel_BL` column groups and the one-hot `sel_COL_MUX`.
 - **Output:** `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt` (single merged log + TB report).
 - **Run:** `python scripts/run_sim.py sim -m Controller -tb controller_inf_buffer_flow_tb`
 

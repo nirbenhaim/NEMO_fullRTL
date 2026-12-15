@@ -47,8 +47,7 @@ add wave -noupdate -radix hex $TB/data_lanes
 add wave -noupdate -radix unsigned $TB/buf_bit_sel
 
 add wave -noupdate -divider {controller_pkg_pulse_params}
-add wave -noupdate -decimal $PKG/pkg_TPROG
-add wave -noupdate -decimal $PKG/pkg_TERASE
+add wave -noupdate -decimal $PKG/pkg_PULSE_GAP
 add wave -noupdate -decimal $PKG/pkg_TINF
 add wave -noupdate -decimal $PKG/pkg_T_COL_BND
 add wave -noupdate -decimal $PKG/pkg_T_INF_COMPUTE

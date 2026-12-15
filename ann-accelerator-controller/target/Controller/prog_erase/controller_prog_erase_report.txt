@@ -1,8 +1,8 @@
-// controller_prog_erase_tb: TPROG=3 TERASE=4 PULSE_GAP=2 OP_DONE_TIMEOUT=50
+// controller_prog_erase_tb: pulse_width PROG=3 ERASE=4 (+1, 255), PULSE_GAP=2 OP_DONE_TIMEOUT=50
 
---- PROG pulse_num=1 payload=0x00 addr=0x0000 ---
+--- PROG pulse_num=1 pulse_width=3 payload=0x00 addr=0x0000 ---
 PASS: PROG: 1 pulses (pulse_num = 1)
-PASS: PROG: every pulse 3 cycles wide (3 active cycles)
+PASS: PROG: every pulse 3 cycles wide = pulse_width (3 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 3 cycles (expected N*T + (N-1)*G = 3)
 PASS: PROG: no READ pulse (no verify step)
@@ -10,9 +10,9 @@ PASS: PROG: sel_WL bit 0 / sel_BL bit 0 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
---- PROG pulse_num=4 payload=0x5a addr=0xffff ---
+--- PROG pulse_num=4 pulse_width=3 payload=0x5a addr=0xffff ---
 PASS: PROG: 4 pulses (pulse_num = 4)
-PASS: PROG: every pulse 3 cycles wide (12 active cycles)
+PASS: PROG: every pulse 3 cycles wide = pulse_width (12 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 18 cycles (expected N*T + (N-1)*G = 18)
 PASS: PROG: no READ pulse (no verify step)
@@ -20,9 +20,9 @@ PASS: PROG: sel_WL bit 255 / sel_BL bit 255 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
---- PROG pulse_num=255 payload=0xc3 addr=0x5a55 ---
+--- PROG pulse_num=255 pulse_width=3 payload=0xc3 addr=0x5a55 ---
 PASS: PROG: 255 pulses (pulse_num = 255)
-PASS: PROG: every pulse 3 cycles wide (765 active cycles)
+PASS: PROG: every pulse 3 cycles wide = pulse_width (765 active cycles)
 PASS: PROG: 2 HIZ cycles between pulses
 PASS: PROG: train length 1273 cycles (expected N*T + (N-1)*G = 1273)
 PASS: PROG: no READ pulse (no verify step)
@@ -30,9 +30,19 @@ PASS: PROG: sel_WL bit 105 / sel_BL bit 85 only, from PE_SELECT on
 PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: PROG: back to S_IDLE, no error
 
---- ERASE pulse_num=1 payload=0x00 addr=0x8483 ---
+--- PROG pulse_num=2 pulse_width=255 payload=0x11 addr=0x95e1 ---
+PASS: PROG: 2 pulses (pulse_num = 2)
+PASS: PROG: every pulse 255 cycles wide = pulse_width (510 active cycles)
+PASS: PROG: 2 HIZ cycles between pulses
+PASS: PROG: train length 512 cycles (expected N*T + (N-1)*G = 512)
+PASS: PROG: no READ pulse (no verify step)
+PASS: PROG: sel_WL bit 87 / sel_BL bit 161 only, from PE_SELECT on
+PASS: PROG: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
+PASS: PROG: back to S_IDLE, no error
+
+--- ERASE pulse_num=1 pulse_width=4 payload=0x00 addr=0x8483 ---
 PASS: ERASE: 1 pulses (pulse_num = 1)
-PASS: ERASE: every pulse 4 cycles wide (4 active cycles)
+PASS: ERASE: every pulse 4 cycles wide = pulse_width (4 active cycles)
 PASS: ERASE: 2 HIZ cycles between pulses
 PASS: ERASE: train length 4 cycles (expected N*T + (N-1)*G = 4)
 PASS: ERASE: no READ pulse (no verify step)
@@ -40,9 +50,9 @@ PASS: ERASE: sel_WL bit 18 / sel_BL bit 131 only, from PE_SELECT on
 PASS: ERASE: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: ERASE: back to S_IDLE, no error
 
---- ERASE pulse_num=3 payload=0xff addr=0x2128 ---
+--- ERASE pulse_num=3 pulse_width=4 payload=0xff addr=0x2128 ---
 PASS: ERASE: 3 pulses (pulse_num = 3)
-PASS: ERASE: every pulse 4 cycles wide (12 active cycles)
+PASS: ERASE: every pulse 4 cycles wide = pulse_width (12 active cycles)
 PASS: ERASE: 2 HIZ cycles between pulses
 PASS: ERASE: train length 16 cycles (expected N*T + (N-1)*G = 16)
 PASS: ERASE: no READ pulse (no verify step)
@@ -50,11 +60,23 @@ PASS: ERASE: sel_WL bit 132 / sel_BL bit 40 only, from PE_SELECT on
 PASS: ERASE: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
 PASS: ERASE: back to S_IDLE, no error
 
---- pulse_num = 0 ---
-PASS: PROG / ERASE with pulse_num = 0: never busy, no pulse
+--- ERASE pulse_num=3 pulse_width=1 payload=0x22 addr=0x48c4 ---
+PASS: ERASE: 3 pulses (pulse_num = 3)
+PASS: ERASE: every pulse 1 cycles wide = pulse_width (3 active cycles)
+PASS: ERASE: 2 HIZ cycles between pulses
+PASS: ERASE: train length 7 cycles (expected N*T + (N-1)*G = 7)
+PASS: ERASE: no READ pulse (no verify step)
+PASS: ERASE: sel_WL bit 35 / sel_BL bit 68 only, from PE_SELECT on
+PASS: ERASE: sub-FSM HIZ -> SELECT -> PULSE -> WAIT_ACK -> COMPLETE (5 states)
+PASS: ERASE: back to S_IDLE, no error
 
---- pulse_num latched at accept ---
+--- pulse_num = 0 / pulse_width = 0 ---
+PASS: PROG / ERASE with pulse_num = 0: never busy, no pulse
+PASS: PROG / ERASE with pulse_width = 0: never busy, no pulse
+
+--- pulse_num / pulse_width latched at accept ---
 PASS: 2 PROG pulses (latched 2, input changed to 7 after accept)
+PASS: 12 PROG cycles = 2 x 6 (latched pulse_width, input changed to 1 after accept)
 
 --- op_done delayed by 10 cycles ---
 PASS: no pulse before op_done (PE_SELECT held 12 cycles)
@@ -65,5 +87,5 @@ PASS: delayed op_done: 2 ERASE pulses, no error
 PASS: watchdog abort after 51 busy cycles, op_timeout = 1, no pulse
 PASS: next command clears op_timeout and runs normally
 
-// SUMMARY: 47 passed, 0 failed
+// SUMMARY: 65 passed, 0 failed
 // RESULT: PASS

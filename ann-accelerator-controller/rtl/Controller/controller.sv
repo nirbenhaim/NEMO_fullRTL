@@ -4,15 +4,17 @@
 // PROG  : S_IDLE --PROG-->  S_PROGRAM (HIZ -> SELECT -> pulse_num PROG pulses
 //                                      -> WAIT_ACK -> COMPLETE) -> S_IDLE
 // ERASE : S_IDLE --ERASE--> S_ERASE   (same sequence, ERASE pulses)  -> S_IDLE
-//         The pulse count comes from the external pulse_num input, latched
-//         when the command is accepted; pulse_num = 0 -> command ignored.
+//         The pulse count and the pulse width come from the external inputs
+//         pulse_num and pulse_width (clk cycles, shared by PROG and ERASE),
+//         latched when the command is accepted; either = 0 -> command
+//         ignored.
 // READ  : S_IDLE --READ-->  S_READ (1 setup cycle, then mode READ until
 //         op_done) -> S_IDLE.  The weight is sampled with op_done and compared
 //         with the expected weight in the READ payload -> read_match.
 // INF   : S_IDLE --INF--> S_COLLECT_DATA (256 words -> input buffer,
 //                                          word k -> entry / row k, in order)
 //         -> S_COMPUTE (1 lane preload + column x bit-plane sweep,
-//                       T_INF_COMPUTE = 1185 cycles, mode INF throughout)
+//                       T_INF_COMPUTE = 289 cycles, mode INF throughout)
 //         -> S_RESULT -> S_IDLE
 //
 // Rev 8 (Documentation of changes for NEMO at the ANN controller level and
@@ -28,20 +30,29 @@
 //     ann_address (packed address word) is removed.
 //   - READ holds mode READ until op_done (TREAD / PULSE_NUM_READ removed).
 //   - INF holds mode INF for the whole sweep; bit-steps are pipelined: each
-//     plane is held TINF = 8 cycles (ADC conversion) and the adder tree /
-//     DSA of a plane overlap the next plane's conversion (PULSE_NUM_INF
-//     removed).  See controller_pkg for the schedule.
+//     plane is held TINF = 1 cycle (one ADC conversion, corrected
+//     2026-12-14, was 8) and the adder tree of a plane (one more cycle)
+//     overlaps the next plane's conversion (PULSE_NUM_INF removed).  See
+//     controller_pkg for the schedule.
+//
+//   - sel_COL_MUX[15:0] (2026-12-14): select of the 16:1 column muxes in
+//     front of the ADCs (one mux per ADC, 16 muxes = 4 per PE), one-hot,
+//     common to all 16 muxes.  Bit k = mux input k = columns k, 16+k, 32+k,
+//     48+k of every PE (the mux of ADC g passes column g*16 + k), i.e. the
+//     same column position as sel_BL: 0,16,32,48 -> 1,17,33,49 -> ...
+//     -> 15,31,47,63.  0 outside INF.
 //
 //   - analog_data_clk: clock for the analog section.  It runs only while
 //     the mode is not HIZ (the mode and selectors are valid) and is the
 //     inverted core clock, so its rising edge is in the middle of each
-//     data cycle: one rising edge per mode cycle (PROG / ERASE: TPROG /
-//     TERASE per pulse, READ: until op_done, INF: 8 per bit-plane).  Made
+//     data cycle: one rising edge per mode cycle (PROG / ERASE: pulse_width
+//     per pulse, READ: until op_done, INF: 1 per bit-plane).  Made
 //     by the glitch-free gate analog_clk_gate.
 //
 // Glitch rules for the selectors: they change only while the mode is HIZ
 // (PROG / ERASE / READ set-up and release), or come straight from flops (INF
-// rows = registered input lanes, INF columns = registered one-hot).
+// rows = registered input lanes; INF columns and sel_COL_MUX = registered
+// one-hot).
 //
 // Clean-up (Roman's interface review, 2026-12): the unused input-buffer ports
 // buf_ready / buf_data and the debug address split (parse_ann_address ->
@@ -65,9 +76,7 @@ module ann_controller #(
     parameter int OP_DONE_TIMEOUT = controller_pkg::DEFAULT_OP_DONE_TIMEOUT,  // wait for op_done
     parameter int COLLECT_TIMEOUT = controller_pkg::DEFAULT_COLLECT_TIMEOUT,  // gap between pixel beats
     // Pulse generation configuration (widths in clk cycles)
-    parameter int TPROG          = controller_pkg::TPROG,     // PROG pulse width (placeholder)
-    parameter int TERASE         = controller_pkg::TERASE,    // ERASE pulse width (placeholder)
-    parameter int TINF           = controller_pkg::TINF,      // INF plane hold / ADC conversion window (8)
+    parameter int TINF           = controller_pkg::TINF,      // INF plane hold = one ADC conversion (1)
     parameter int PULSE_GAP      = controller_pkg::PULSE_GAP  // HIZ cycles between PROG / ERASE pulses
 ) (
     //======================================================================
@@ -85,9 +94,11 @@ module ann_controller #(
     input  logic [CMD_WIDTH-1:0]          cmd,       // host_cmd (mode) from parallel interface
 
     //======================================================================
-    // External PROG/ERASE pulse count (pad / FPGA), latched on command accept
+    // External PROG/ERASE pulse count and width (pad / FPGA), latched on
+    // command accept
     //======================================================================
     input  logic [PULSE_NUM_WIDTH-1:0]    pulse_num,
+    input  logic [PULSE_WIDTH_WIDTH-1:0]  pulse_width, // clk cycles per pulse, PROG and ERASE
 
     //======================================================================
     // Controller <-> ANN Core
@@ -98,6 +109,7 @@ module ann_controller #(
     input  logic                          op_done,
     output logic [NUM_WL-1:0]             sel_WL,    // row selectors,    bit = SA*16 + ROW
     output logic [NUM_BL-1:0]             sel_BL,    // column selectors, bit = PE*64 + COL
+    output logic [NUM_COL_POS-1:0]        sel_COL_MUX, // column-mux select (16:1 muxes in front of the ADCs), one-hot: bit k = cols k,16+k,32+k,48+k (INF only)
     output logic [2:0]                    pulses,    // cell mode s2 s1 s0 (pulses[0] = s0)
     output logic                          analog_data_clk, // analog clock: ~clk while pulses != HIZ, else 0
 
@@ -154,7 +166,7 @@ module ann_controller #(
     localparam int BND_ADV_CYC     = T_COL_BND - T_COL_ADV;
 
     // PROG/ERASE: one pulse period = width + gap
-    localparam int T_PE_MAX     = (TPROG > TERASE) ? TPROG : TERASE;
+    localparam int T_PE_MAX     = (1 << PULSE_WIDTH_WIDTH) - 1;   // widest pulse_width
     localparam int PE_CYC_WIDTH = $clog2(T_PE_MAX + PULSE_GAP + 1);
 
     //--------------------------------------------------------------------------
@@ -166,7 +178,7 @@ module ann_controller #(
                    ADDR_WIDTH, WEIGHT_ADDR_WIDTH);
         if (WEIGHT_WIDTH < 1 || WEIGHT_WIDTH > ACT_WIDTH)
             $fatal(1, "ann_controller: WEIGHT_WIDTH (%0d) must be 1..%0d", WEIGHT_WIDTH, ACT_WIDTH);
-        if (TPROG < 1 || TERASE < 1 || TINF < 1 || PULSE_GAP < 0)
+        if (TINF < 1 || PULSE_GAP < 0)
             $fatal(1, "ann_controller: pulse widths must be positive and PULSE_GAP non-negative");
         if (NUM_DATA_LINES != NUM_WL)
             $fatal(1, "ann_controller: input lanes (%0d) must equal the WL selectors (%0d)",
@@ -187,11 +199,13 @@ module ann_controller #(
     logic [ADDR_WIDTH-1:0]      address_reg;   // packed address of the command (PROG/ERASE/READ; unused by INF)
     logic [ACT_WIDTH-1:0]       data_reg;      // payload of the command
     logic [PULSE_NUM_WIDTH-1:0] pe_num_reg;    // latched external pulse count
+    logic [PULSE_WIDTH_WIDTH-1:0] pe_width_reg; // latched external pulse width
 
-    // Accept: a PROG/ERASE with pulse_num = 0 is ignored (no pulse, stays idle)
+    // Accept: a PROG/ERASE with pulse_num = 0 or pulse_width = 0 is ignored
+    // (no pulse, stays idle)
     logic pe_cmd, pe_zero, accept;
     assign pe_cmd  = (cmd == CMD_PROG) || (cmd == CMD_ERASE);
-    assign pe_zero = pe_cmd && (pulse_num == '0);
+    assign pe_zero = pe_cmd && ((pulse_num == '0) || (pulse_width == '0));
     assign accept  = (state == S_IDLE) && valid && (cmd != CMD_HIZ);
 
     //--------------------------------------------------------------------------
@@ -246,11 +260,11 @@ module ann_controller #(
     assign read_last = rd_on && op_done;
 
     //--------------------------------------------------------------------------
-    // PROG / ERASE pulse train: pe_num_reg pulses of T_pe cycles, PULSE_GAP
+    // PROG / ERASE pulse train: pe_num_reg pulses of pe_width_reg cycles, PULSE_GAP
     // HIZ cycles between pulses (none after the last)
     //--------------------------------------------------------------------------
     logic                       in_pe;        // S_PROGRAM or S_ERASE
-    logic [PE_CYC_WIDTH-1:0]    pe_width;     // TPROG or TERASE
+    logic [PE_CYC_WIDTH-1:0]    pe_width;     // latched pulse_width
     logic [PE_CYC_WIDTH-1:0]    pe_cyc;       // cycle within the current pulse period
     logic [PULSE_NUM_WIDTH-1:0] pe_left;      // pulses left, including the current one
     logic                       pe_on;        // pulse high
@@ -258,7 +272,7 @@ module ann_controller #(
     logic                       pe_train_done;// last cycle of the last pulse
 
     assign in_pe         = (state == S_PROGRAM) || (state == S_ERASE);
-    assign pe_width      = (state == S_PROGRAM) ? PE_CYC_WIDTH'(TPROG) : PE_CYC_WIDTH'(TERASE);
+    assign pe_width      = PE_CYC_WIDTH'(pe_width_reg);
     assign pe_on         = in_pe && (pe_state == PE_PULSE) && (pe_cyc < pe_width);
     assign pe_period_end = (pe_cyc == pe_width + PE_CYC_WIDTH'(PULSE_GAP) - 1'b1);
     assign pe_train_done = in_pe && (pe_state == PE_PULSE) &&
@@ -328,6 +342,12 @@ module ann_controller #(
     end
 
     assign col_sel = col_sel_q;
+
+    // column-mux select (16:1 muxes in front of the ADCs): the same registered
+    // one-hot as the INF column selectors (bit k -> input k of every column
+    // mux = column g*16 + k for ADC g), so the column muxes and the BL muxes
+    // switch on the same clock edge.
+    assign sel_COL_MUX = col_oh;
 
     // Pixel for the input buffer (INF collection)
     assign buf_data_out = data;
@@ -411,6 +431,7 @@ module ann_controller #(
             address_reg <= '0;
             data_reg    <= '0;
             pe_num_reg  <= '0;
+            pe_width_reg <= '0;
             pixel_cnt   <= '0;
             col_cnt     <= '0;
             step_cnt    <= '0;
@@ -427,11 +448,12 @@ module ann_controller #(
             state    <= next_state;
             pe_state <= next_pe_state;
 
-            // Capture address / payload / pulse count with the command
+            // Capture address / payload / pulse count / pulse width with the command
             if (accept) begin
-                address_reg <= address;
-                data_reg    <= data;
-                pe_num_reg  <= pulse_num;
+                address_reg  <= address;
+                data_reg     <= data;
+                pe_num_reg   <= pulse_num;
+                pe_width_reg <= pulse_width;
             end
 
             // Addressed selectors: from the first cycle of PROG / ERASE / READ

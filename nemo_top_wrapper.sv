@@ -175,6 +175,24 @@
 //       Low while the mode is HIZ.  Glitch-free (latch-based gate,
 //       analog_clk_gate.sv; use the library clock-gating cell in synthesis).
 //
+//  [50] INF: one ADC conversion takes ONE clock cycle (correction
+//       2026-12-14, was 8): TINF 8 -> 1.  Plane s is on sel_WL in cycle s
+//       (ADC converts), the adder tree samples it in cycle s+1 (tree cycle)
+//       while plane s+1 converts.  Column = 8 x 1 + 10 boundary = 18 cycles,
+//       one inference = 1 + 16 x 18 = 289 compute cycles (was 1185).
+//       analog_data_clk gives one rising edge per bit-plane.
+//  [51] New output sel_COL_MUX[15:0]: select of the 16:1 column muxes in
+//       front of the ADCs (one mux per ADC, 16 muxes = 4 per PE), one-hot,
+//       common to all 16 muxes.  Bit k = mux input k = columns k, 16+k,
+//       32+k, 48+k of every PE (the mux of ADC g passes column g*16 + k):
+//       0,16,32,48 -> 1,17,33,49 -> ... -> 15,31,47,63.  Same registered
+//       one-hot as the INF columns on sel_BL (switches on the same edge);
+//       0 outside INF.
+//  [52] New pad bus pulse_width[7:0] (2026-12-15): PROG / ERASE pulse width
+//       in clk cycles (1..255, 100 ns each at 10 MHz), shared by PROG and
+//       ERASE and latched with the command like pulse_num.  0 = command
+//       ignored.  Replaces the TPROG / TERASE parameters (placeholders 5 / 2).
+//
 //  CLEAN-UP – dead logic from Roman's interface review (2026-12)
 //  ──────────────────────────────────────────────────────────────
 //  [C1] input_buffer: buf_data read port, read_en, ready and is_valid_addr()
@@ -190,13 +208,15 @@
 //
 //  ARCHITECTURE (from Drawing_16x64_SA diagram – ground truth)
 //  ─────────────────────────────────────────────────────────────
-//   1 Core  =  4 PEs
-//   1 PE    = 16 SAs
-//   1 SA    = 16 rows  ×  64 cols   (Y-Flash 16×64 array)
+//   1 Core  =  4 PEs                 (PE  0, 1, 2, 3)
+//   1 PE    = 16 SAs                 (SA  0, 1, ..., 15)
+//   1 SA    = 16 rows  ×  64 cols   (Y-Flash 16×64 array;
+//                                     ROW 0, 1, ..., 15, COL 0, 1, ..., 63)
+//   All indices count from 0: PE 1 is the second PE.
 //   Core    = 256 WL (16 SA x 16 rows) x 256 BL (4 PE x 64 cols)
 //   Weight  =  4 bits  (Y-Flash conductance level)
 //   Data    =  8 bits INT8, streamed bit-serially MSB first: 8 bit-steps
-//              (8 cycles each, pipelined) per column position, 16 column positions
+//              (1 cycle each, pipelined) per column position, 16 column positions
 //
 //  HOST WORD FORMAT (packed binary – from SPI frame)
 //  ─────────────────────────────────────────────────
@@ -210,16 +230,19 @@
 //
 //  HOST COMMAND SEQUENCES (one SPI frame per line)
 //  ───────────────────────────────────────────────
-//   PROG  : {weight, addr, PROG}            → pulse_num PROG pulses at addr
-//   ERASE : {x,      addr, ERASE}           → pulse_num ERASE pulses at addr
-//           (pulse_num = external pad bus, latched with the command)
+//   PROG  : {weight, addr, PROG}            → pulse_num PROG pulses of
+//                                             pulse_width cycles at addr
+//   ERASE : {x,      addr, ERASE}           → pulse_num ERASE pulses of
+//                                             pulse_width cycles at addr
+//           (pulse_num / pulse_width = external pad buses, latched with the
+//           command)
 //   READ  : {expected, addr, READ}          → read one cell until op_done,
 //           compare with expected[3:0]; result + match in the next frame's
 //           response
 //   INF   : {x, x, INF} then 256 frames {pixel_k, x, non-HIZ cmd}, in order
 //           (k = 0..255, pixel k → sel_WL bit k = SA k/16, row k%16, in all
 //           4 PEs; the address field is ignored) → 16 column positions x 8
-//           bit-planes (MSB first) = 1 + 1184 compute cycles → 256 results
+//           bit-planes (MSB first) = 1 + 288 compute cycles → 256 results
 //
 // =============================================================================
 
@@ -229,11 +252,10 @@ module nemo_top_wrapper #(
     // Controller watchdogs in clk cycles (FIX #24)
     parameter int OP_DONE_TIMEOUT = controller_pkg::DEFAULT_OP_DONE_TIMEOUT,  // analog op_done wait
     parameter int COLLECT_TIMEOUT = controller_pkg::DEFAULT_COLLECT_TIMEOUT,  // gap between pixel frames
-    // Pulse widths in clk cycles (defaults from controller_pkg).  PROG/ERASE
-    // counts come from the pulse_num pad; READ ends on op_done (FIX #46).
-    parameter int TPROG = controller_pkg::TPROG,       // placeholder (FIX #38)
-    parameter int TERASE = controller_pkg::TERASE,     // placeholder (FIX #38)
-    parameter int TINF = controller_pkg::TINF,         // 8: plane hold / ADC conversion window (FIX #47)
+    // Timing in clk cycles (defaults from controller_pkg).  PROG/ERASE pulse
+    // count and width come from the pulse_num / pulse_width pads (FIX #38,
+    // #52); READ ends on op_done (FIX #46).
+    parameter int TINF = controller_pkg::TINF,         // 1: plane hold = one ADC conversion (FIX #50)
     parameter int PULSE_GAP = controller_pkg::PULSE_GAP
 ) (
 
@@ -245,11 +267,13 @@ module nemo_top_wrapper #(
     input  logic        rst_n,          // active-low async chip reset  (pad 34)
 
     // -------------------------------------------------------------------------
-    //  PAD: PROG / ERASE pulse count  (external source: pads / FPGA), FIX #38
-    //  Sampled when a PROG / ERASE command is accepted (keep it stable from
-    //  the end of the SPI frame until busy = 1).  0 = command ignored.
+    //  PAD: PROG / ERASE pulse count and width  (external source: pads /
+    //  FPGA), FIX #38 / #52.  Sampled when a PROG / ERASE command is accepted
+    //  (keep them stable from the end of the SPI frame until busy = 1).
+    //  Either = 0 -> command ignored.
     // -------------------------------------------------------------------------
-    input  logic [controller_pkg::PULSE_NUM_WIDTH-1:0] pulse_num,
+    input  logic [controller_pkg::PULSE_NUM_WIDTH-1:0]   pulse_num,    // pulses per command
+    input  logic [controller_pkg::PULSE_WIDTH_WIDTH-1:0] pulse_width,  // clk cycles per pulse (PROG and ERASE)
 
     // -------------------------------------------------------------------------
     //  PAD: SPI host interface  (pads 30-33)
@@ -285,6 +309,7 @@ module nemo_top_wrapper #(
     output logic                                         ann_reset,
     output logic [ann_arch_pkg::NUM_WL-1:0]              sel_WL,         // row selectors,    bit = SA*16 + ROW
     output logic [ann_arch_pkg::NUM_BL-1:0]              sel_BL,         // column selectors, bit = PE*64 + COL
+    output logic [ann_arch_pkg::NUM_COL_POS-1:0]         sel_COL_MUX,    // column-mux select (16:1 muxes in front of the ADCs), one-hot: bit k = cols k,16+k,32+k,48+k (FIX #51)
     output logic [2:0]                                   pulses,         // cell mode s2 s1 s0: HIZ/READ/PROG/ERASE/INF
     output logic                                         analog_data_clk, // clock for the analog: ~clk while pulses != HIZ, else 0
 
@@ -396,7 +421,7 @@ module nemo_top_wrapper #(
     logic        ctrl_inf_start;                   // last pixel accepted: new inference
     logic        ctrl_dsa_clear;                   // start of every column position
     logic        ctrl_tree_start;                  // ADC codes valid, once per bit-step
-    logic [COL_SEL_W-1:0] ctrl_col_sel;            // column-mux select
+    logic [COL_SEL_W-1:0] ctrl_col_sel;            // column position k (binary); sel_COL_MUX = one-hot k
     logic        ctrl_op_timeout;
     logic        ctrl_error;                       // op_timeout (FIX #39)
     logic [WEIGHT_WIDTH-1:0] ctrl_read_data;
@@ -571,8 +596,6 @@ module nemo_top_wrapper #(
         .WEIGHT_WIDTH         (WEIGHT_WIDTH),
         .OP_DONE_TIMEOUT      (OP_DONE_TIMEOUT),
         .COLLECT_TIMEOUT      (COLLECT_TIMEOUT),
-        .TPROG                (TPROG),
-        .TERASE               (TERASE),
         .TINF                 (TINF),
         .PULSE_GAP            (PULSE_GAP)
     ) u_ann_controller (
@@ -583,14 +606,16 @@ module nemo_top_wrapper #(
         .data             (pi_data_out),
         .address          (pi_addr_out),
         .cmd              (pi_cmd_out),
-        // External PROG/ERASE pulse count (FIX #38)
+        // External PROG/ERASE pulse count and width (FIX #38, #52)
         .pulse_num        (pulse_num),
+        .pulse_width      (pulse_width),
         // Analog core
         .op_done          (op_done),
         .weight_read_data (weight_read_data),
         .ann_reset        (ann_reset),
         .sel_WL           (sel_WL),
         .sel_BL           (sel_BL),
+        .sel_COL_MUX      (sel_COL_MUX),      // column-mux select, 16:1 muxes in front of the ADCs (FIX #51)
         .pulses           (pulses),           // = s2 s1 s0 of every cell
         .analog_data_clk  (analog_data_clk),  // analog clock, runs while the mode is valid
         // Input buffer
@@ -626,9 +651,9 @@ module nemo_top_wrapper #(
     // per inference, each time before the column's first tree result.
     assign dsa_clear = ctrl_dsa_clear;
 
-    // start (FIX #32/#47): adder-tree sample strobe = controller tree_start,
-    // the first cycle after each TINF-cycle plane window, when the conversion
-    // of that plane has finished (the next plane is already on sel_WL; the
+    // start (FIX #32/#47/#50): adder-tree sample strobe = controller
+    // tree_start, the cycle after each plane's 1-cycle conversion, when the
+    // conversion of that plane has finished (the next plane is already on sel_WL; the
     // ADCs hold their codes).  One pulse per bit-step.
     assign start = ctrl_tree_start;
 

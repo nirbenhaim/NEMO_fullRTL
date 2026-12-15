@@ -98,9 +98,9 @@ PASS 02_PROG
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x9661  |  parallel_addr idx: pe=2 sa=5 row=9 col=33
   // PI holds one-cycle beat: @(posedge) then host_cmd=HIZ (valid deasserts).
-  // DUT: controller busy for 14 posedge cycles (then idle)
+  // DUT: controller busy for 23 posedge cycles (then idle)
   //   pulses: expected ERASE (011)  |  last non-zero saw ERASE (011)  pulse_ok=1
-  //   selectors: expected sel_WL bit 89, sel_BL bit 161 one-hot  |  0/6 mode cycles wrong
+  //   selectors: expected sel_WL bit 89, sel_BL bit 161 one-hot  |  0/15 mode cycles wrong
   // input_buffer after 03_ERASE — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
   //   row 1  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -136,9 +136,9 @@ PASS 03_ERASE
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x68d5  |  parallel_addr idx: pe=1 sa=10 row=3 col=21
   // INF: buffer loads 256 pixels (CTRL_DATA_LOAD), then COMPUTE issues INF pulses.
-  // DUT: controller busy for 1443 posedge cycles (INF COLLECT + COMPUTE + ...)
+  // DUT: controller busy for 547 posedge cycles (INF COLLECT + COMPUTE + ...)
   //   pulses: expected INF (100)  |  last non-zero saw INF (100)  pulse_ok=1
-  //   INF mode 1184 cycles (expected 1184): sel_WL = lanes, sel_BL = 1 column per group, 0 cycles wrong
+  //   INF mode 288 cycles (expected 288): sel_WL = lanes, sel_BL = 1 column per group, 0 cycles wrong
   // input_buffer after 04_INF — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
   //   row 1  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
@@ -250,9 +250,9 @@ PASS 06_PROG
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x2440  |  parallel_addr idx: pe=0 sa=9 row=1 col=0
   // PI holds one-cycle beat: @(posedge) then host_cmd=HIZ (valid deasserts).
-  // DUT: controller busy for 14 posedge cycles (then idle)
+  // DUT: controller busy for 23 posedge cycles (then idle)
   //   pulses: expected ERASE (011)  |  last non-zero saw ERASE (011)  pulse_ok=1
-  //   selectors: expected sel_WL bit 145, sel_BL bit 0 one-hot  |  0/6 mode cycles wrong
+  //   selectors: expected sel_WL bit 145, sel_BL bit 0 one-hot  |  0/15 mode cycles wrong
   // input_buffer after 07_ERASE — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
   //   row 1  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
@@ -364,9 +364,9 @@ PASS 09_PROG
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]
   //   address (hex): 0x00fc  |  parallel_addr idx: pe=0 sa=0 row=3 col=60
   // PI holds one-cycle beat: @(posedge) then host_cmd=HIZ (valid deasserts).
-  // DUT: controller busy for 14 posedge cycles (then idle)
+  // DUT: controller busy for 23 posedge cycles (then idle)
   //   pulses: expected ERASE (011)  |  last non-zero saw ERASE (011)  pulse_ok=1
-  //   selectors: expected sel_WL bit 3, sel_BL bit 60 one-hot  |  0/6 mode cycles wrong
+  //   selectors: expected sel_WL bit 3, sel_BL bit 60 one-hot  |  0/15 mode cycles wrong
   // input_buffer after 10_ERASE — buffer_reg[0:255], 16x16 row-major (hex):
   //   row 0  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
   //   row 1  aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa

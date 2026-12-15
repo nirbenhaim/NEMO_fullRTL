@@ -4,13 +4,13 @@ Reading pref.tcl
 
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c -do "run -all; quit" work.parallel_interface_extract_tb 
-# Start time: 10:47:18 on Dec 14,2026
+# Start time: 17:17:02 on Dec 14,2026
 # ** Note: (vsim-3812) Design is being optimized...
 # ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt2/_data".
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt2/_viscom".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_data".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_viscom".
 # Access is denied. (GetLastError() = 5)
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt2".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1".
 # Access is denied. (GetLastError() = 5)
 # ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=3.
 # //  Questa Altera Starter FPGA Edition-64
@@ -156,5 +156,5 @@ Reading pref.tcl
 # RESULT: PASS (all 17 checks passed)
 # ** Note: $finish    : tb/Parallel_Interface/tb/parallel_interface_extract_tb.sv(149)
 #    Time: 46 ns  Iteration: 0  Instance: /parallel_interface_extract_tb
-# End time: 10:47:22 on Dec 14,2026, Elapsed time: 0:00:04
+# End time: 17:17:08 on Dec 14,2026, Elapsed time: 0:00:06
 # Errors: 0, Warnings: 3

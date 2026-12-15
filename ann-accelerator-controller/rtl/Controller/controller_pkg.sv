@@ -44,6 +44,12 @@ package controller_pkg;
     // accepted.  0 = no pulse: the command is ignored (completes at once).
     localparam int PULSE_NUM_WIDTH = 8;   // 1..255 pulses
 
+    // PROG/ERASE pulse width (2026-12-15): also an external input (pad /
+    // FPGA), pulse_width[PULSE_WIDTH_WIDTH-1:0] in clk cycles, shared by PROG
+    // and ERASE and latched with the command like pulse_num.  0 = command
+    // ignored.  Replaces the TPROG / TERASE parameters.
+    localparam int PULSE_WIDTH_WIDTH = 8; // 1..255 cycles (25.5 us at 10 MHz)
+
     //--------------------------------------------------------------------------
     // Watchdog timeouts (clk cycles) – defaults for ann_controller parameters
     //--------------------------------------------------------------------------
@@ -65,7 +71,7 @@ package controller_pkg;
     // timed version of the command: it combines the command with the pulse
     // timing, and drives the s0/s1/s2 mode inputs of every WL / BL mux
     // (pulses[0] = s0, pulses[1] = s1, pulses[2] = s2), common to all cells.
-    //   PROG / ERASE : pulse_num pulses of TPROG / TERASE cycles, PULSE_GAP HIZ
+    //   PROG / ERASE : pulse_num pulses of pulse_width cycles, PULSE_GAP HIZ
     //                  cycles between them
     //   READ         : constant READ from the cycle after the selectors are set
     //                  until op_done
@@ -82,12 +88,10 @@ package controller_pkg;
     //--------------------------------------------------------------------------
     // PROG / ERASE pulse parameters
     //--------------------------------------------------------------------------
-    // Pulse count N = external pulse_num (Rev 6).  Train length =
-    // N*T + (N-1)*PULSE_GAP.  TPROG / TERASE are placeholders (pulse width
-    // not yet defined).  Rev 8: READ ends on op_done, so TREAD /
+    // Pulse count N = external pulse_num (Rev 6), pulse width W = external
+    // pulse_width (2026-12-15; TPROG / TERASE parameters removed).  Train
+    // length = N*W + (N-1)*PULSE_GAP.  Rev 8: READ ends on op_done, so TREAD /
     // PULSE_NUM_READ are removed.
-    localparam int TPROG           = 5;  // Program pulse width (placeholder)
-    localparam int TERASE          = 2;  // Erase pulse width (placeholder)
     localparam int PULSE_GAP       = 1;  // HIZ cycles between PROG / ERASE pulses
 
     //--------------------------------------------------------------------------
@@ -100,18 +104,19 @@ package controller_pkg;
     // accumulates acc = (acc << 1) + tree.
     //
     // Mode = INF for the whole sweep (no HIZ gaps).  Each plane is held on the
-    // rows for TINF = 8 cycles while the SAR ADCs convert it.  The adder tree
-    // samples the ADC codes in the first cycle after the window, while the
-    // next plane is already converting (tree / DSA overlap the next
-    // conversion; the ADC holds its code until its next conversion ends):
-    //   bit-step s (s = 0..7) : cycles 8s .. 8s+7, plane 7-s on sel_WL
-    //   tree_start of plane s : cycle 8(s+1)
-    //   tree_result_valid     : cycle 8(s+1) + 1
-    // Column boundary, after the 8th window (cycle 64 = boundary cycle 0):
+    // rows for TINF = 1 cycle: one ADC conversion takes ONE clock cycle
+    // (correction 2026-12-14, was 8).  The adder tree takes one more cycle:
+    // it samples the ADC codes in the cycle after the conversion, while the
+    // next plane is already converting (the ADC holds the code of plane s
+    // through cycle s+1, see OPEN_QUESTIONS O2):
+    //   bit-step s (s = 0..7) : cycle s, plane 7-s on sel_WL (ADC converts)
+    //   tree_start of plane s : cycle s+1 (adder tree, registered at its end)
+    //   tree_result_valid     : cycle s+2 (DSA shift-and-add at its end)
+    // Column boundary, after the 8th plane (cycle 8 = boundary cycle 0):
     //   last tree result (1) + shift-and-add (1) -> activation (2) ->
     //   register write-back (4) -> column advance + settle (2) = 10 cycles
     // All counts are clk cycles of the 10-20 MHz core clock (brief §4.1).
-    localparam int TINF            = 8;   // plane hold = ADC conversion window (clock cycles)
+    localparam int TINF            = 1;   // plane hold = ADC conversion (clock cycles; was 8)
     localparam int T_INF_TREE      = 1;   // adder-tree latency, start -> out_valid (1-cycle tree,
                                           // addr_tree_Nir_flow 2026-12-08; was 4)
     localparam int T_INF_SHIFT     = 1;   // DSA shift-and-add
@@ -142,11 +147,11 @@ package controller_pkg;
 
     // Inference schedule lengths for the default parameters (the controller
     // derives its own from its TINF parameter)
-    localparam int INF_TREE_START_CYC = TINF;                            // 8: first tree_start after the first window
-    localparam int T_INF_STEP      = TINF;                               // 8
-    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 74
-    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 1185
-    localparam int T_INF_MODE      = T_INF_COMPUTE - T_INF_PRE;          // 1184: mode = INF
+    localparam int INF_TREE_START_CYC = TINF;                            // 1: first tree_start after the first conversion
+    localparam int T_INF_STEP      = TINF;                               // 1
+    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 18 (was 74 with TINF = 8)
+    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 289 (was 1185)
+    localparam int T_INF_MODE      = T_INF_COMPUTE - T_INF_PRE;          // 288: mode = INF (was 1184)
 
     //--------------------------------------------------------------------------
     // PROG / ERASE sequence sub-states (Rev 6: one sub-FSM shared by both;
@@ -155,7 +160,7 @@ package controller_pkg;
     typedef enum logic [2:0] {
         PE_HIZ,
         PE_SELECT,       // wait op_done (core/setup) before PE_PULSE
-        PE_PULSE,        // pulse_num pulses of TPROG / TERASE cycles
+        PE_PULSE,        // pulse_num pulses of pulse_width cycles
         PE_WAIT_ACK,     // after the last pulse, wait op_done before PE_COMPLETE
         PE_COMPLETE
     } pe_state_t;
@@ -165,6 +170,7 @@ package controller_pkg;
     //--------------------------------------------------------------------------
     // Split the packed parallel-interface address into binary fields.
     // Layout (ann_arch_pkg): {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]}
+    // (PE 0-3, SA 0-15, ROW 0-15, COL 0-63, counted from 0)
     function automatic void parse_ann_address(
         input  logic [WEIGHT_ADDR_WIDTH-1:0] address,
         output logic [PE_ID_WIDTH-1:0]       pe_id,

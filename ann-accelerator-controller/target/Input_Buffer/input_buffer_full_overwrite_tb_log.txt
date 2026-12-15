@@ -4,13 +4,13 @@ Reading pref.tcl
 
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c -do "run -all; quit" work.input_buffer_full_overwrite_tb 
-# Start time: 10:47:10 on Dec 14,2026
+# Start time: 17:16:51 on Dec 14,2026
 # ** Note: (vsim-3812) Design is being optimized...
 # ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_data".
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_viscom".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_data".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_viscom".
 # Access is denied. (GetLastError() = 5)
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt".
 # Access is denied. (GetLastError() = 5)
 # ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=3.
 # //  Questa Altera Starter FPGA Edition-64
@@ -248,7 +248,7 @@ Reading pref.tcl
 # 
 # ** Note: $finish    : tb/Input_Buffer/tb/input_buffer_full_overwrite_tb.sv(205)
 #    Time: 8130 ns  Iteration: 0  Instance: /input_buffer_full_overwrite_tb
-# End time: 10:47:15 on Dec 14,2026, Elapsed time: 0:00:05
+# End time: 17:16:56 on Dec 14,2026, Elapsed time: 0:00:05
 # Errors: 0, Warnings: 3
 # //==============================================================================
 # // TB REPORT  input_buffer_full_overwrite_tb

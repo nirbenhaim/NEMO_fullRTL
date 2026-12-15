@@ -9,9 +9,9 @@ This file lists the testbenches currently present in the project and what each o
 ## Controller testbenches
 
 - `controller_prog_erase_tb`
-  - PROG / ERASE with the external `pulse_num` count, driven directly on the controller's parallel-interface side; the DUT uses non-default `TPROG = 3`, `TERASE = 4`, `PULSE_GAP = 2` to check that the train follows the parameters.
-  - PROG with `pulse_num` = 1, 4, 255 and ERASE with 1, 3: pulse count, width, gap, train length `N*T + (N-1)*G`, `sel_WL` / `sel_BL` one-hot at the cell (bits SA·16+ROW / PE·64+COL), no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`.
-  - `pulse_num = 0` ignored (never busy, no pulse); `pulse_num` latched at accept; `op_done` handshake in `PE_SELECT` / `PE_WAIT_ACK`; watchdog abort sets `op_timeout`, cleared by the next accepted command.
+  - PROG / ERASE with the external `pulse_num` count and `pulse_width` width, driven directly on the controller's parallel-interface side; the testbench drives `pulse_width` = 3 for PROG and 4 for ERASE, and the DUT uses a non-default `PULSE_GAP = 2`.
+  - PROG with `pulse_num` = 1, 4, 255 (width 3) and 2 pulses of width 255, ERASE with 1, 3 (width 4) and 3 pulses of width 1: pulse count, width = `pulse_width`, gap, train length `N*T + (N-1)*G`, `sel_WL` / `sel_BL` one-hot at the cell (bits SA·16+ROW / PE·64+COL), no READ pulse, sub-FSM `PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK → PE_COMPLETE → S_IDLE`.
+  - `pulse_num = 0` or `pulse_width = 0` ignored (never busy, no pulse); `pulse_num` and `pulse_width` latched at accept; `op_done` handshake in `PE_SELECT` / `PE_WAIT_ACK`; watchdog abort sets `op_timeout`, cleared by the next accepted command.
   - Report under `target/Controller/prog_erase/controller_prog_erase_report.txt`.
 
 - `parallel_interface_controller_integration_tb`
@@ -19,7 +19,7 @@ This file lists the testbenches currently present in the project and what each o
   - Checks command path, pulse response, and busy/idle behavior.
 
 - `controller_inf_buffer_flow_tb`
-  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 1185 `S_COMPUTE` cycles (1 lane preload + 16 columns × (8 bit-steps × 8 + 10)) compared with a schedule model: `col_sel` / `sel_BL` (columns k, 16+k, 32+k, 48+k of every PE) held per column (0..15), planes MSB first (b7..b0) on `sel_WL`, `pulses` (INF for the whole sweep), `tree_start` (first cycle after each 8-cycle plane window), `dsa_clear` (per column), `data_lanes` (registered, 1-cycle latency), `compute_done`; `inf_start` at the last pixel.
+  - INF-focused integration trace: host `CMD_INF` packet stream, collect-phase writes into the input buffer, then all 289 `S_COMPUTE` cycles (1 lane preload + 16 columns × (8 bit-steps × 1 + 10)) compared with a schedule model: `col_sel` / `sel_BL` (columns k, 16+k, 32+k, 48+k of every PE) held per column (0..15), `sel_COL_MUX` = one-hot column position, planes MSB first (b7..b0) on `sel_WL`, `pulses` (INF for the whole sweep), `tree_start` (the cycle after each 1-cycle plane), `dsa_clear` (per column), `data_lanes` (registered, 1-cycle latency), `compute_done`; `inf_start` at the last pixel.
   - Report under `target/Controller/inf/controller_inf_buffer_flow_tb_log.txt`.
 
 - `controller_host_read_reorder_tb`

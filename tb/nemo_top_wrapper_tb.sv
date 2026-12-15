@@ -7,24 +7,32 @@
 // core boundaries.
 //
 //   T1  idle state after reset
-//   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63), pulse_num=10:
-//       exactly 10 PROG pulses of TPROG cycles, PULSE_GAP between, no READ
+//   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63), pulse_num=10,
+//       pulse_width=TPROG (pad): exactly 10 PROG pulses of TPROG cycles,
+//       PULSE_GAP between, no READ
 //       (no verify step, Rev 6), sel_WL bit 255 / sel_BL bit 255 -> cell = 0xA
-//   T3  PROG via SPI at a second address (PE1 SA2  ROW5  COL7), pulse_num=3
+//   T3  PROG via SPI at a second address (PE 1, SA 2, ROW 5, COL 7), pulse_num=3
 //   T4  READ-compare via SPI (expected weight in the payload)
 //   T4b READ holds mode READ until op_done (core answers 30 cycles late)
-//   T5  ERASE via SPI, pulse_num=15 (cell 1 cleared, cell 2 untouched)
-//   T5b PROG / ERASE with pulse_num=0 are ignored (no pulse, not busy)
-//   T5c pulse_num is latched at command accept (changing it later has no effect)
+//   T5  ERASE via SPI, pulse_num=15, pulse_width=TERASE (pad): 15 pulses of
+//       TERASE cycles (cell 1 cleared, cell 2 untouched)
+//   T5b PROG / ERASE with pulse_num=0 or pulse_width=0 are ignored (no pulse,
+//       not busy)
+//   T5c pulse_num and pulse_width are latched at command accept (changing
+//       them later has no effect)
+//   Every PROG / ERASE pulse of the run is checked against the pulse_width
+//   value latched at its accept.
 //   T6  frame with non-zero reserved bits is rejected
 //   T7  HIZ frame does nothing
 //   T8  INF (Rev 8 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
 //       MSB-first bit order, pipelined bit-steps): start frame + 256 pixel
-//       frames over SPI, then 16 column positions x 8 bit-planes of TINF = 8
-//       cycles, mode INF for the whole sweep.  Checked every INF cycle:
-//       sel_BL = columns k, 16+k, 32+k, 48+k of every PE (held for 8 planes,
-//       k+1 in the last T_COL_ADV boundary cycles), sel_WL = plane b7..b0 of
-//       every pixel.  Also checked: one INF run of 16 x 74 cycles, number and
+//       frames over SPI, then 16 column positions x 8 bit-planes of TINF = 1
+//       cycle (one ADC conversion), mode INF for the whole sweep.  Checked
+//       every INF cycle: sel_BL = columns k, 16+k, 32+k, 48+k of every PE
+//       (held for 8 planes, k+1 in the last T_COL_ADV boundary cycles),
+//       sel_COL_MUX = one-hot k (= the column-mux input of those columns, equal to
+//       every 16-column group of sel_BL), sel_WL = plane b7..b0 of every
+//       pixel.  Also checked: one INF run of 16 x 18 cycles, number and
 //       timing of start / dsa_clear / tree_result_valid / act_start, and all
 //       256 outputs against an independent reference (LSB-first sum of per-SA
 //       7-bit-clipped tree results).
@@ -53,7 +61,7 @@
 //   ERASE pulse      : yf_cell[cell] -= 1 per pulse (saturates at 0)
 //   weight_read_data = yf_cell[cell]
 //   Inference read   : the ADC holds the code of the last INF cycle (rows =
-//                      sel_WL, column position k = one-hot in sel_BL); for PE
+//                      sel_WL, column-mux input k = one-hot sel_COL_MUX); for PE
 //                      pe, ADC/tree g, SA s it is min(sum_r
 //                      yf_cell[pe,s,r,g*16+k] * sel_WL[s*16+r], 127)
 //
@@ -90,7 +98,7 @@ module nemo_top_wrapper_tb;
     localparam int  COLLECT_TO       = 20000;   // > one SPI frame (~390 clk)
 
     localparam int  STEPS_PER_INF    = NUM_COL_POS * ACT_WIDTH;     // 128 bit-steps
-    localparam int  WIN_CYC_PER_COL  = ACT_WIDTH * TINF;            // 64 plane-window cycles per column
+    localparam int  WIN_CYC_PER_COL  = ACT_WIDTH * TINF;            // 8 plane-window cycles per column
     localparam int  RESULT_WORDS     = OUTPUT_BITS / WORD_WIDTH;    // 64
 
     localparam logic [2:0] P_HIZ   = 3'b000;
@@ -107,10 +115,17 @@ module nemo_top_wrapper_tb;
     logic        miso, irq, piso_out, dft0_buff, dft1_buff;
     logic        scan_en = 0;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd1;   // external PROG/ERASE pulse count
+    // external PROG/ERASE pulse width (pad, clk cycles).  The testbench uses
+    // TPROG for PROG and TERASE for ERASE (non-default values on purpose).
+    localparam int TPROG  = 5;
+    localparam int TERASE = 3;
+    logic [PULSE_WIDTH_WIDTH-1:0] pulse_width = 8'(TPROG);
+    int   exp_pw = 0;                                // pulse_width latched at the last accept
 
     logic                          ann_reset;
     logic [NUM_WL-1:0]             sel_WL;
     logic [NUM_BL-1:0]             sel_BL;
+    logic [NUM_COL_POS-1:0]        sel_COL_MUX;
     logic [2:0]                    pulses;
     logic                          analog_data_clk;
     logic                          op_done;
@@ -129,11 +144,11 @@ module nemo_top_wrapper_tb;
         .OP_DONE_TIMEOUT (OP_DONE_TO),
         .COLLECT_TIMEOUT (COLLECT_TO)
     ) dut (
-        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num),
+        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num), .pulse_width(pulse_width),
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
-        .ann_reset(ann_reset), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses),
+        .ann_reset(ann_reset), .sel_WL(sel_WL), .sel_BL(sel_BL), .sel_COL_MUX(sel_COL_MUX), .pulses(pulses),
         .analog_data_clk(analog_data_clk),
         .op_done(op_done), .weight_read_data(weight_read_data),
         .dsa_clear(dsa_clear), .start(start), .act_start(act_start),
@@ -253,7 +268,7 @@ module nemo_top_wrapper_tb;
         // ADCs convert while the mode is INF and hold the last code
         if (pulses == P_INF) begin
             adc_wl = sel_WL;
-            adc_k  = lsb_idx(sel_BL);
+            adc_k  = lsb_idx(NUM_WL'(sel_COL_MUX));    // 16:1 column-mux select (muxes in front of the ADCs)
         end
     end
     assign tree_result_valid = {NUM_TREES{tree_pipe[TREE_LATENCY-1]}};
@@ -379,12 +394,14 @@ module nemo_top_wrapper_tb;
     logic [2:0]        pulses_mq = '0;
     int          sel_onehot_err = 0, sel_hold_err = 0, sel_setup_err = 0, sel_release_err = 0;
     int          sel_idle_err = 0;
+    int          adc_idle_err = 0;     // sel_COL_MUX must be 0 outside S_COMPUTE
 
     // INF-phase observation (T8 / T10)
     bit          watch_inf = 0;
     int          inf_idx = 0;                     // INF-mode cycles seen in this inference
     int          win_cyc = 0;                     // plane-window cycles
     int          plane_err = 0, col_err = 0, lane_idle_err = 0;
+    int          adc_sel_err = 0, adc_bl_err = 0;        // sel_COL_MUX vs column k / vs sel_BL
     int          dsa_clear_ctx_err = 0, inf_start_ctx_err = 0, act_start_ctx_err = 0;
     int          start_ctx_err = 0, col_hold_err = 0;
     int          tv_in_col = 0;
@@ -426,11 +443,11 @@ module nemo_top_wrapper_tb;
     logic [OUTPUT_BITS-1:0] piso_bits;
 
     always @(posedge clk) begin
+        if (dut.u_ann_controller.accept) exp_pw <= pulse_width;   // pad value latched with the command
         cyc++;
         // pulse-shape monitor: a run of one active code is one pulse
         if (pulses !== mon_q) begin
-            if (mon_q == P_PROG  && run_len != TPROG)  pw_err++;
-            if (mon_q == P_ERASE && run_len != TERASE) pw_err++;
+            if ((mon_q == P_PROG || mon_q == P_ERASE) && run_len != exp_pw) pw_err++;
             if (mon_q == P_INF   && run_len != T_INF_MODE) inf_pw_err++;
             if ((pulses == P_PROG || pulses == P_ERASE) && mon_q == P_HIZ &&
                 dut.ctrl_busy && hiz_len != PULSE_GAP &&
@@ -466,6 +483,7 @@ module nemo_top_wrapper_tb;
             if (addr_now && pulses_mq == P_HIZ && !sel_same)   sel_setup_err++;
             if (addr_prev && pulses == P_HIZ && !sel_same)     sel_release_err++;
             if (!dut.ctrl_busy && !busy_q && (sel_WL !== '0 || sel_BL !== '0)) sel_idle_err++;
+            if (dut.u_ann_controller.state != S_COMPUTE && sel_COL_MUX !== '0)     adc_idle_err++;
         end
         sel_wl_q  = sel_WL;
         sel_bl_q  = sel_BL;
@@ -501,6 +519,11 @@ module nemo_top_wrapper_tb;
                 // columns k (k+1 in the last T_COL_ADV boundary cycles) of every group / PE
                 kc = (c >= T_INF_COLUMN - T_COL_ADV && k < NUM_COL_POS - 1) ? k + 1 : k;
                 if (sel_BL !== col_pattern(kc)) col_err++;
+                // Column-mux select: one-hot k, and mux input j of ADC g of PE pe
+                // selected exactly when its column pe*64 + g*16 + j is on sel_BL
+                if (sel_COL_MUX !== NUM_COL_POS'(1) << kc) adc_sel_err++;
+                for (int grp = 0; grp < NUM_BL / NUM_COL_POS; grp++)
+                    if (sel_BL[grp*NUM_COL_POS +: NUM_COL_POS] !== sel_COL_MUX) adc_bl_err++;
                 if (c < WIN_CYC_PER_COL) begin                           // plane window
                     b = (ACT_WIDTH - 1) - c / TINF;                      // MSB first
                     if (sel_WL !== plane_of(b)) begin
@@ -554,7 +577,7 @@ module nemo_top_wrapper_tb;
     task automatic clear_inf_monitor();
         dsa_clear_cnt = 0; act_start_cnt = 0; compute_done_cnt = 0; inf_start_cnt = 0;
         start_cnt = 0; tv_cnt = 0; t_first_inf = 0; inf_idx = 0; win_cyc = 0;
-        plane_err = 0; col_err = 0; lane_idle_err = 0;
+        plane_err = 0; col_err = 0; lane_idle_err = 0; adc_sel_err = 0; adc_bl_err = 0;
         dsa_clear_ctx_err = 0; inf_start_ctx_err = 0; act_start_ctx_err = 0;
         start_ctx_err = 0; col_hold_err = 0; col_changes = 0; col_q = '0;
         tv_in_col = 0; inf_pulses = 0; inf_pw_err = 0;
@@ -570,6 +593,8 @@ module nemo_top_wrapper_tb;
         check(win_cyc == NUM_COL_POS * WIN_CYC_PER_COL,
               $sformatf("%s: %0d plane-window cycles = 16 columns x 8 planes x %0d", tag, win_cyc, TINF));
         check(col_err == 0,      $sformatf("%s: sel_BL = columns k, 16+k, 32+k, 48+k of every PE for column k", tag));
+        check(adc_sel_err == 0,  $sformatf("%s: sel_COL_MUX = one-hot k for column k (0,16,32,48 -> 1,17,33,49 -> ...)", tag));
+        check(adc_bl_err == 0,   $sformatf("%s: sel_COL_MUX = every 16-column group of sel_BL (column-mux input = active BL)", tag));
         check(plane_err == 0,    $sformatf("%s: sel_WL = planes b7..b0 per column, row k = that bit of word k", tag));
         check(col_hold_err == 0 && col_changes == NUM_COL_POS,
               $sformatf("%s: column position advanced 0 -> 15 in steps of 1 (%0d changes incl. return to 0)", tag, col_changes));
@@ -732,7 +757,7 @@ module nemo_top_wrapper_tb;
         exp_addr = a1; watch_prog = 1;
         prog_sel_err = 0;
         ops0 = ops_done;
-        pulse_num = 8'd10;
+        pulse_num = 8'd10; pulse_width = 8'(TPROG);
         spi_send(build_host_ann_word(8'h00, a1), CMD_PROG);
         wait_op_done("PROG #1", ops0);
         watch_prog = 0;
@@ -740,14 +765,14 @@ module nemo_top_wrapper_tb;
         check(ctrl_beats  - beats0  == 1, "exactly one controller beat (no repeats)");
         check(prog_pulses - pp0 == 10,    $sformatf("%0d PROG pulses (pulse_num = 10)", prog_pulses - pp0));
         check(prog_cyc - p0 == 10 * TPROG && pw_err == 0,
-              $sformatf("each PROG pulse %0d cycles (%0d PROG cycles)", TPROG, prog_cyc - p0));
+              $sformatf("each PROG pulse %0d cycles = pulse_width pad (%0d PROG cycles)", TPROG, prog_cyc - p0));
         check(gap_err == 0,               $sformatf("%0d HIZ cycle(s) between PROG pulses", PULSE_GAP));
         check(read_cyc == r0,             "no READ pulses: PROG has no verify step");
         check(prog_sel_err == 0,          "during PROG only sel_WL[255] (SA15 ROW15) and sel_BL[255] (PE3 COL63)");
         check(yf_cell[a1] == 4'hA,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0xA)", a1, yf_cell[a1]));
 
         //---------------------------------------------------------------- T3
-        $display("\n[T3] PROG over SPI: PE1 SA2 ROW5 COL7, pulse_num = 3 (addr 0x%04h)", a2);
+        $display("\n[T3] PROG over SPI: PE 1, SA 2, ROW 5, COL 7, pulse_num = 3 (addr 0x%04h)", a2);
         beats0 = ctrl_beats; pp0 = prog_pulses;
         exp_addr = a2; watch_prog = 1;
         prog_sel_err = 0;
@@ -758,7 +783,7 @@ module nemo_top_wrapper_tb;
         watch_prog = 0;
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
         check(prog_pulses - pp0 == 3,     $sformatf("%0d PROG pulses (pulse_num = 3)", prog_pulses - pp0));
-        check(prog_sel_err == 0,          "during PROG only sel_WL[37] (SA2 ROW5) and sel_BL[71] (PE1 COL7)");
+        check(prog_sel_err == 0,          "during PROG only sel_WL[37] (SA 2, ROW 5) and sel_BL[71] (PE 1, COL 7)");
         check(yf_cell[a2] == 4'h3,           $sformatf("mock yf_cell[0x%04h] = 0x%0h (expected 0x3)", a2, yf_cell[a2]));
         check(yf_cell[a1] == 4'hA,           "first cell unchanged");
 
@@ -798,47 +823,55 @@ module nemo_top_wrapper_tb;
         $display("\n[T5] ERASE over SPI at addr 0x%04h, pulse_num = 15", a1);
         beats0 = ctrl_beats; e0 = erase_cyc; ep0 = erase_pulses; pw_err = 0; gap_err = 0;
         ops0 = ops_done;
-        pulse_num = 8'd15;
+        pulse_num = 8'd15; pulse_width = 8'(TERASE);
         spi_send(build_host_ann_word(8'h00, a1), CMD_ERASE);
         wait_op_done("ERASE", ops0);
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
         check(erase_pulses - ep0 == 15,   $sformatf("%0d ERASE pulses (pulse_num = 15)", erase_pulses - ep0));
         check(erase_cyc - e0 == 15 * TERASE && pw_err == 0 && gap_err == 0,
-              $sformatf("each ERASE pulse %0d cycles, %0d-cycle gaps", TERASE, PULSE_GAP));
+              $sformatf("each ERASE pulse %0d cycles = pulse_width pad, %0d-cycle gaps", TERASE, PULSE_GAP));
         check(yf_cell[a1] == 4'h0,           "erased cell = 0");
         check(yf_cell[a2] == 4'h3,           "other cell untouched (0x3)");
 
         //---------------------------------------------------------------- T5b
-        $display("\n[T5b] PROG / ERASE with pulse_num = 0 are ignored");
+        $display("\n[T5b] PROG / ERASE with pulse_num = 0 or pulse_width = 0 are ignored");
         beats0 = ctrl_beats; ops0 = ops_done; p0 = prog_cyc; e0 = erase_cyc; busy_seen = 0;
-        pulse_num = 8'd0;
+        pulse_num = 8'd0; pulse_width = 8'(TPROG);
+        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        pulse_num = 8'd2; pulse_width = 8'd0;
         spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
         spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
         idle_cycles(100);
-        check(ctrl_beats - beats0 == 2,   "both frames reached the controller");
+        check(ctrl_beats - beats0 == 4,   "all 4 frames reached the controller");
         check(ops_done == ops0 && busy_seen == 0, "controller never left idle");
         check(prog_cyc == p0 && erase_cyc == e0, "no PROG / ERASE pulses");
         check(yf_cell[a2] == 4'h3,        "cell unchanged (0x3)");
 
         //---------------------------------------------------------------- T5c
-        $display("\n[T5c] pulse_num is latched when the PROG is accepted");
-        ops0 = ops_done; pp0 = prog_pulses;
-        pulse_num = 8'd2;
+        $display("\n[T5c] pulse_num and pulse_width are latched when the PROG is accepted");
+        ops0 = ops_done; pp0 = prog_pulses; p0 = prog_cyc; pw_err = 0;
+        pulse_num = 8'd2; pulse_width = 8'd7;
         fork
             spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
             begin
                 wait (dut.ctrl_busy === 1'b1);
                 pulse_num = 8'd9;            // changed after accept: must not matter
+                pulse_width = 8'd1;
             end
         join
-        wait_op_done("PROG with pulse_num changed while busy", ops0);
+        wait_op_done("PROG with pulse_num / pulse_width changed while busy", ops0);
         check(prog_pulses - pp0 == 2,     $sformatf("%0d PROG pulses (latched value 2)", prog_pulses - pp0));
+        check(prog_cyc - p0 == 2 * 7 && pw_err == 0,
+              $sformatf("%0d PROG cycles = 2 pulses x 7 (latched pulse_width)", prog_cyc - p0));
+        pulse_width = 8'(TPROG);
         check(yf_cell[a2] == 4'h5,        $sformatf("cell = 0x%0h (expected 0x5)", yf_cell[a2]));
         // restore cell 2 to 0x3 for the later tests
         ops0 = ops_done;
-        pulse_num = 8'd2;
+        pulse_num = 8'd2; pulse_width = 8'(TERASE);
         spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
         wait_op_done("ERASE 2 pulses", ops0);
+        pulse_width = 8'(TPROG);
         check(yf_cell[a2] == 4'h3,        "2 ERASE pulses: cell back to 0x3");
 
         //---------------------------------------------------------------- T6
@@ -1107,6 +1140,7 @@ module nemo_top_wrapper_tb;
         check(sel_setup_err == 0,  "selectors set before PROG / ERASE / READ mode starts");
         check(sel_release_err == 0,"selectors released only after PROG / ERASE / READ mode ends");
         check(sel_idle_err == 0,   "selectors 0 while the controller is idle");
+        check(adc_idle_err == 0,   "sel_COL_MUX 0 outside the inference sweep (PROG / ERASE / READ / idle)");
         check(aclk_edges == mode_cycles && mode_cycles > 0,
               $sformatf("analog_data_clk: one rising edge per non-HIZ mode cycle (%0d edges, %0d mode cycles)", aclk_edges, mode_cycles));
         check(aclk_edges_read == read_cyc && aclk_edges_prog == prog_cyc && aclk_edges_erase == erase_cyc && aclk_edges_inf == inf_cyc,

@@ -1,0 +1,101 @@
+PASS  [entry] cyc 368: frame_done_clk at 367, host_valid + ctrl_valid at 368 (1 cycle after the sync edge)
+PASS  [entry] cyc 368: controller leaves S_IDLE and raises busy at 369 (1 cycle after accept)
+PASS  [entry] cyc 762: frame_done_clk at 761, host_valid + ctrl_valid at 762 (1 cycle after the sync edge)
+PASS  [entry] cyc 762: controller leaves S_IDLE and raises busy at 763 (1 cycle after accept)
+PASS  [entry] cyc 1156: frame_done_clk at 1155, host_valid + ctrl_valid at 1156 (1 cycle after the sync edge)
+PASS  [entry] cyc 1156: controller leaves S_IDLE and raises busy at 1157 (1 cycle after accept)
+PASS  [entry] cyc 1550: frame_done_clk at 1549, host_valid + ctrl_valid at 1550 (1 cycle after the sync edge)
+PASS  [entry] cyc 1550: controller leaves S_IDLE and raises busy at 1551 (1 cycle after accept)
+PASS  [prog] selectors one-hot at the cell from 369: sel_WL[37] (SA 2 * 16 + ROW 5), sel_BL[71] (PE 1 * 64 + COL 7)
+PASS  [prog] PE_HIZ at accept+1 (mode HIZ), PE_SELECT at accept+2
+PASS  [prog] pads at accept 368: pulse_num = 3, pulse_width = 5 (latched with the command)
+PASS  [prog] first pulse starts at 372, the cycle after op_done in PE_SELECT (371)
+PASS  [prog] 3 pulses of 5 cycles with 1 HIZ gap: train = 17 cycles
+PASS  [prog] analog_data_clk: 15 rising edges = 3 x 5 mode cycles
+PASS  [prog] selectors constant from set-up to the end of the train
+PASS  [prog] PE_WAIT_ACK at 389, op_done 390, PE_COMPLETE 391, S_IDLE 392
+PASS  [prog] selectors released at 393, one cycle after S_IDLE (mode already HIZ)
+PASS  [prog] busy low with S_IDLE
+PASS  [erase] selectors one-hot at the cell from 763: sel_WL[37] (SA 2 * 16 + ROW 5), sel_BL[71] (PE 1 * 64 + COL 7)
+PASS  [erase] PE_HIZ at accept+1 (mode HIZ), PE_SELECT at accept+2
+PASS  [erase] pads at accept 762: pulse_num = 2, pulse_width = 2 (latched with the command)
+PASS  [erase] first pulse starts at 766, the cycle after op_done in PE_SELECT (765)
+PASS  [erase] 2 pulses of 2 cycles with 1 HIZ gap: train = 5 cycles
+PASS  [erase] analog_data_clk: 4 rising edges = 2 x 2 mode cycles
+PASS  [erase] selectors constant from set-up to the end of the train
+PASS  [erase] PE_WAIT_ACK at 771, op_done 772, PE_COMPLETE 773, S_IDLE 774
+PASS  [erase] selectors released at 775, one cycle after S_IDLE (mode already HIZ)
+PASS  [erase] busy low with S_IDLE
+PASS  [read] set-up cycle 1157 (selectors on, mode HIZ), mode READ from 1158
+PASS  [read] mode READ held until op_done (1161), HIZ from 1162
+PASS  [read] read_done at op_done (1161); read_data = 1 and read_match = 1 from 1162
+PASS  [read] S_IDLE at 1162, selectors released at 1163
+PASS  [read] analog_data_clk: 4 edges = READ cycles
+PASS  [inf] 257 controller beats: 1 start + 256 pixels
+PASS  [inf] pixel k written to input-buffer entry k on its beat (buf_read_write = 1, buf_reg_add = k)
+PASS  [inf] inf_start with the last pixel (98830)
+PASS  [inf] preload 98831: mode HIZ, columns 0 on sel_BL, sel_COL_MUX = 0001, bit_sel = 7
+PASS  [inf] mode INF from 98832 for 288 cycles (16 x 18), no gap
+PASS  [inf] sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first)
+PASS  [inf] sel_BL: columns k, 16+k, 32+k, 48+k; k+1 in the last 2 boundary cycles
+PASS  [inf] sel_COL_MUX: one-hot k, switches on the same edge as sel_BL
+PASS  [inf] start (tree sample) in cycles 1..8: plane s sampled one cycle after its conversion
+PASS  [inf] tree_result_valid in cycles 2..9 (1-cycle adder tree)
+PASS  [inf] dsa_clear in cycle 0 of every column
+PASS  [inf] act_start in cycle 10 = one cycle after the 8th tree result
+PASS  [inf] act_valid in cycle 11 (act_sat latency 1)
+PASS  [inf] analog_data_clk: one rising edge in every INF cycle (288)
+PASS  [inf] compute_done at 99119 (last INF cycle), S_RESULT 99120, S_IDLE 99121
+PASS  [inf] irq at 99115, after the 16th column is stored
+PASS  [inf] selectors and sel_COL_MUX back to 0 after the sweep
+PASS  [all] analog_data_clk is 0 in the first half of every cycle
+PASS  [all] analog_data_clk is 0 in every HIZ cycle
+PASS  [entry] PROG SPI frame: 35 bits on mosi at the sclk rises = {host_data 0x00494700, cmd 010}
+
+SUMMARY: 53 passed, 0 failed
+
+EVENTS: {
+ "entry_lat": [
+  3,
+  3,
+  3,
+  3
+ ],
+ "prog": {
+  "accept": 368,
+  "op_done1": 371,
+  "first_pulse": 372,
+  "ack": 389,
+  "op_done2": 390,
+  "idle": 392,
+  "release": 393,
+  "busy_cycles": 23
+ },
+ "erase": {
+  "accept": 762,
+  "op_done1": 765,
+  "first_pulse": 766,
+  "ack": 771,
+  "op_done2": 772,
+  "idle": 774,
+  "release": 775,
+  "busy_cycles": 11
+ },
+ "read": {
+  "accept": 1156,
+  "read_on": 1158,
+  "op_done": 1161,
+  "idle": 1162
+ },
+ "inf": {
+  "first_beat": 1550,
+  "last_pixel": 98830,
+  "preload": 98831,
+  "inf_on": 98832,
+  "compute_done": 99119,
+  "irq": 99115,
+  "result": 99120,
+  "idle": 99121,
+  "beat_period": 380
+ }
+}

@@ -1,0 +1,4 @@
+# large simulation outputs: regenerate with python tb/timing_doc/run_timing_scenario.py
+trace.csv
+*.wlf
+scenario_log.txt

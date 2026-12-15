@@ -7,11 +7,12 @@
 //      then INPUT_VECTOR_LEN (256) pixel beats are written to buffer entries
 //      0..255 in order (pixel k -> entry k).
 //   3) inf_start is high exactly in the cycle the 256th pixel is accepted.
-//   4) S_COMPUTE lasts T_INF_COMPUTE (1185) cycles = 1 lane preload +
-//      16 column positions x (8 bit-steps x 8 + boundary 13), Rev 8 pipelined
-//      schedule.  Every cycle is compared with a reference model (NEMO CS-IMC
-//      Architecture Brief Rev. 1.0 Fig. 3/4, MSB first): col_sel = k held for
-//      8 planes, buf_bit_sel = 7, 6, ..., 0 (next plane selected in the last
+//   4) S_COMPUTE lasts T_INF_COMPUTE (289) cycles = 1 lane preload +
+//      16 column positions x (8 bit-steps x TINF (1) + boundary 10), Rev 8
+//      pipelined schedule.  Every cycle is compared with a reference model
+//      (NEMO CS-IMC Architecture Brief Rev. 1.0 Fig. 3/4, MSB first):
+//      col_sel = k held for the column, sel_COL_MUX = one-hot k (0 outside
+//      S_COMPUTE), buf_bit_sel = 7, 6, ..., 0 (next plane selected in the last
 //      cycle of each bit-step), pulses = INF in every cycle after the preload,
 //      tree_start in the first cycle after each plane window, dsa_clear in the
 //      first cycle of each column, data_lanes (registered) = the plane
@@ -47,6 +48,7 @@ module controller_inf_buffer_flow_tb;
     logic [CMD_WIDTH-1:0]         cmd;
     logic        ann_reset, op_done, busy;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
+    logic [PULSE_WIDTH_WIDTH-1:0] pulse_width = 8'd5; // external PROG/ERASE pulse width (clk cycles)
     logic        read_match;
     logic [NUM_WL-1:0]            sel_WL;
     logic [NUM_BL-1:0]            sel_BL;
@@ -60,6 +62,7 @@ module controller_inf_buffer_flow_tb;
     logic [ANN_WEIGHT_WIDTH-1:0]  weight_read_data_mock;
     logic                         dsa_clear, compute_done, inf_start, tree_start;
     logic [COL_SEL_WIDTH-1:0]     col_sel;
+    logic [NUM_COL_POS-1:0]       sel_COL_MUX;          // 16:1 column-mux select (muxes in front of the ADCs) (one-hot)
 
     int fd;
     int pass_count, fail_count;
@@ -79,13 +82,13 @@ module controller_inf_buffer_flow_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
-        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses), .analog_data_clk(),
+        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .sel_COL_MUX(sel_COL_MUX), .pulses(pulses), .analog_data_clk(),
         .weight_read_data(weight_read_data_mock),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
         .buf_data_out(buf_data_out), .buf_lanes(data_lanes),
         .inf_start(inf_start), .dsa_clear(dsa_clear), .tree_start(tree_start), .col_sel(col_sel),
-        .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(),
+        .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .pulse_width(pulse_width), .read_done(), .read_addr(),
         .busy(busy)
     );
 
@@ -359,6 +362,8 @@ module controller_inf_buffer_flow_tb;
             check(sel_BL === col_pattern(e_col),
                   $sformatf("compute cyc %0d: sel_BL not columns %0d, %0d, %0d, %0d of every PE", c,
                             e_col, e_col + 16, e_col + 32, e_col + 48));
+            check(sel_COL_MUX === NUM_COL_POS'(1) << e_col,
+                  $sformatf("compute cyc %0d: sel_COL_MUX=%b expected one-hot %0d", c, sel_COL_MUX, e_col));
             prev_bit_sel = e_bit_sel;
             check(compute_done === (c == T_INF_COMPUTE - 1),
                   $sformatf("compute cyc %0d: compute_done=%0d", c, compute_done));
@@ -379,6 +384,7 @@ module controller_inf_buffer_flow_tb;
         check(!compute_done && !dsa_clear && !tree_start, "S_RESULT: compute_done/dsa_clear/tree_start asserted");
         check(col_sel == '0, "S_RESULT: col_sel back to 0");
         check(sel_BL == '0, "S_RESULT: sel_BL released with the mode");
+        check(sel_COL_MUX == '0, "S_RESULT: sel_COL_MUX released with the mode");
 
         // ---- back to IDLE ----
         @(negedge clk);
@@ -386,7 +392,7 @@ module controller_inf_buffer_flow_tb;
         check(dut.state == S_IDLE, $sformatf("expected S_IDLE after S_RESULT, got %s", dut.state.name()));
         check(!busy, "S_IDLE: busy still high");
         check(data_lanes == '0, "S_IDLE: data_lanes not gated to 0");
-        check(sel_WL == '0 && sel_BL == '0, "S_IDLE: selectors not 0");
+        check(sel_WL == '0 && sel_BL == '0 && sel_COL_MUX == '0, "S_IDLE: selectors not 0");
 
         // A couple of idle cycles so the monitor sees the end of the window
         repeat (2) @(negedge clk);

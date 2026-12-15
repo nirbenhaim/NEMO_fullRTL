@@ -29,15 +29,17 @@ Commands:
 |---------|-------------------|--------|
 | `CMD_HIZ`   | `000` | Idle / high-Z, no pulses |
 | `CMD_READ`  | `001` | Read a weight from the memristor and compare it with the expected weight in the payload (`read_match`) |
-| `CMD_PROG`  | `010` | Program a weight at an address (`pulse_num` PROG pulses) |
-| `CMD_ERASE` | `011` | Erase a weight at an address (`pulse_num` ERASE pulses) |
+| `CMD_PROG`  | `010` | Program a weight at an address (`pulse_num` PROG pulses of `pulse_width` cycles) |
+| `CMD_ERASE` | `011` | Erase a weight at an address (`pulse_num` ERASE pulses of `pulse_width` cycles) |
 | `CMD_INF`   | `100` | Collect the 256-entry input vector, run the bit-serial inference (16 column positions × 8 planes, MSB first) |
 
-`PROG` and `ERASE` apply a pulse count taken from the external input
-`pulse_num[7:0]` (pad / FPGA), latched when the command is accepted;
-`pulse_num = 0` means the command is ignored (no pulse, never busy). Both run
-one shared sub-FSM (`PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK →
-PE_COMPLETE`) and differ only in the pulse code and width (`TPROG` / `TERASE`).
+`PROG` and `ERASE` take the pulse count and the pulse width from two external
+inputs (pad / FPGA), both latched when the command is accepted:
+`pulse_num[7:0]` (1..255 pulses) and `pulse_width[7:0]` (1..255 clk cycles per
+pulse, shared by PROG and ERASE; 25.5 µs at 10 MHz). `pulse_num = 0` or
+`pulse_width = 0` means the command is ignored (no pulse, never busy). Both
+run one shared sub-FSM (`PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK →
+PE_COMPLETE`) and differ only in the pulse code.
 There is no on-chip verify or retry: verification is a host **READ-compare** of
 a single cell. The READ payload's low 4 bits carry the expected weight and the
 controller returns `read_match = (weight_read_data == expected)`. A READ holds
@@ -49,6 +51,14 @@ cell (one-hot WL and BL, held for the whole operation; set while the mode is
 still HIZ, released after it). INF puts the current bit-plane of the 256 input
 words on `sel_WL` (row k ← word k, b7 first) and columns k, 16+k, 32+k, 48+k of
 every PE on `sel_BL`; the mode stays INF for the whole sweep.
+
+INF timing (corrected 2026-12-14): one ADC conversion takes one clock cycle,
+and the adder tree one more. Each bit-plane is on the rows for one cycle
+(`TINF = 1`); the tree samples it in the next cycle while the next plane
+converts. The 16:1 column muxes in front of the ADCs are selected by `sel_COL_MUX[15:0]`
+(one-hot, common to all 16 ADCs): bit k = mux input k = columns k, 16+k, 32+k,
+48+k of every PE (0,16,32,48 → 1,17,33,49 → … → 15,31,47,63). It switches on
+the same edge as the INF columns on `sel_BL` and is 0 outside INF.
 
 The system clock `clk` is supplied from an external source (pad / FPGA).
 
@@ -63,7 +73,7 @@ Three RTL blocks compose the system (see `tb/Controller/tb/parallel_interface_co
         │ parallel_interface │  decodes packed host word → data/address/cmd/valid
         └─────────┬──────────┘
                   │ valid, data[7:0], address[15:0] {PE,SA,ROW,COL}, cmd[2:0]
-        ┌─────────▼──────────┐         pulses[2:0], sel_WL, sel_BL, analog_data_clk
+        ┌─────────▼──────────┐   pulses[2:0], sel_WL, sel_BL, sel_COL_MUX, analog_data_clk
         │   ann_controller   │ ───────────────────────────────────────►  ANN / Y-Flash core
         │  (main + sub-FSMs) │ ◄─── op_done, weight_read_data[3:0] ───────
         └─────────┬──────────┘
@@ -192,9 +202,9 @@ Architecture (from `ann_arch_pkg`, matches `nemo_top_wrapper.sv` and the
 
 | Parameter | Value | Meaning |
 |-----------|-------|---------|
-| `NUM_PE` | 4 | PEs per core |
-| `NUM_SA` | 16 | Sub-arrays per PE (stacked along the input dimension) |
-| `SA_ROWS` × `SA_COLS` | 16 × 64 | Y-Flash sub-array size |
+| `NUM_PE` | 4 | PEs per core: PE 0, 1, 2, 3 |
+| `NUM_SA` | 16 | Sub-arrays per PE: SA 0, 1, …, 15 (stacked along the input dimension) |
+| `SA_ROWS` × `SA_COLS` | 16 × 64 | Y-Flash sub-array size: ROW 0, 1, …, 15 and COL 0, 1, …, 63. All indices count from 0 (PE 1 is the second PE) |
 | `ANN_WEIGHT_WIDTH` | 4 | Weight precision |
 | `ACT_WIDTH` | 8 | INT8 activations, applied bit-serially, MSB first (b7 → b0) per column position |
 | `NUM_COL_POS` / `COL_SEL_WIDTH` | 16 / 4 | Column positions swept per inference; `col_sel` width |
@@ -205,20 +215,22 @@ Architecture (from `ann_arch_pkg`, matches `nemo_top_wrapper.sv` and the
 Host word (32 bits): `[31:24]` data byte, `[23:8]` packed
 address, `[7:0]` reserved (must be 0). The SPI frame adds `cmd[2:0]` below it.
 
-Controller (`controller_pkg` / `ann_controller` parameters). The pulse widths,
+Controller (`controller_pkg` / `ann_controller` parameters). `TINF`,
 `PULSE_GAP` and the watchdog timeouts are
 exposed as `nemo_top_wrapper` parameters and passed to `ann_controller`. The
-PROG/ERASE pulse count is not a parameter: it is the external `pulse_num[7:0]`
-input (`PULSE_NUM_WIDTH = 8`; 1..255 pulses, 0 = command ignored).
+PROG/ERASE pulse count and pulse width are not parameters: they are the
+external inputs `pulse_num[7:0]` (`PULSE_NUM_WIDTH = 8`; 1..255 pulses) and
+`pulse_width[7:0]` (`PULSE_WIDTH_WIDTH = 8`; 1..255 clk cycles), 0 = command
+ignored. (The `TPROG` / `TERASE` parameters, placeholders 5 / 2, were removed
+on 2026-12-15.)
 
 | Parameter | Value | Meaning |
 |-----------|-------|---------|
 | `ADDR_WIDTH` | 16 | Must equal `WEIGHT_ADDR_WIDTH` |
 | `WEIGHT_WIDTH` | 4 | Weight width (`weight_read_data`, expected weight in the READ payload) |
-| `TPROG` / `TERASE` | 5 / 2 | Program / erase pulse width (placeholders until the width is defined) |
-| `TINF` | 8 | INF plane hold = ADC conversion window per bit-step |
-| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 8 / 10 / 74 | Bit-step (pipelined: `tree_start` in the first cycle of the next window), column boundary (tree tail 1 + shift 1 + activation 2 + write-back 4 + column advance 2) and column length (8 × 8 + 10) in cycles |
-| `T_INF_COMPUTE` | 1185 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 74 (schedule per NEMO CS-IMC Architecture Brief Rev. 1.0, pipelined in Rev 8) |
+| `TINF` | 1 | INF plane hold = one ADC conversion (one clock cycle; was 8) |
+| `T_INF_STEP` / `T_COL_BND` / `T_INF_COLUMN` | 1 / 10 / 18 | Bit-step (pipelined: `tree_start` in the cycle after the plane), column boundary (tree tail 1 + shift 1 + activation 2 + write-back 4 + column advance 2) and column length (8 × 1 + 10) in cycles |
+| `T_INF_COMPUTE` | 289 | `S_COMPUTE` length = 1 lane-register preload (`T_INF_PRE`) + 16 × 18 (was 1185 with an 8-cycle ADC) |
 | `PULSE_GAP` | 1 | HIZ cycles between PROG / ERASE pulses |
 | `OP_DONE_TIMEOUT` | 4096 | Max clk cycles waiting for `op_done` before aborting (`op_timeout`) |
 | `COLLECT_TIMEOUT` | 2^20 | Max clk cycles between INF pixel beats before aborting (`op_timeout`) |

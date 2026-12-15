@@ -12,7 +12,7 @@ This file gives a short description of each generated artifact under `target/`: 
 ## `target/Controller/prog_erase`
 
 - `controller_prog_erase_report.txt`  
-  PROG/ERASE report from `controller_prog_erase_tb`. It drives the controller directly with the external `pulse_num` count (non-default `TPROG`/`TERASE`/`PULSE_GAP`) and checks pulse count, width, gap and train length, the one-hot `sel_WL` / `sel_BL`, the `pe_state` sub-FSM sequence, `pulse_num = 0` (command ignored), latching at accept, the `op_done` handshake and the watchdog / `op_timeout` path. Ends with a pass/fail summary.
+  PROG/ERASE report from `controller_prog_erase_tb`. It drives the controller directly with the external `pulse_num` count and `pulse_width` width (non-default `PULSE_GAP`) and checks pulse count, width = `pulse_width` (including 1 and 255), gap and train length, the one-hot `sel_WL` / `sel_BL`, the `pe_state` sub-FSM sequence, `pulse_num = 0` / `pulse_width = 0` (command ignored), latching at accept, the `op_done` handshake and the watchdog / `op_timeout` path. Ends with a pass/fail summary.
 
 ## `target/Controller/read`
 
@@ -22,7 +22,7 @@ This file gives a short description of each generated artifact under `target/`: 
 ## `target/Controller/inf`
 
 - `controller_inf_buffer_flow_tb_log.txt`  
-  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 1185-cycle `S_COMPUTE` (1 lane preload + 16 × 74) is compared cycle by cycle with a schedule model. Ends with a TB summary block.
+  INF buffer-flow trace from `controller_inf_buffer_flow_tb`: host INF packet fields, collect-phase writes into the input buffer (row snapshots), and observed bit-serial `D0..D7` values once compute starts; the 289-cycle `S_COMPUTE` (1 lane preload + 16 × 18) is compared cycle by cycle with a schedule model. Ends with a TB summary block.
 
 ## `target/input_buffer`
 

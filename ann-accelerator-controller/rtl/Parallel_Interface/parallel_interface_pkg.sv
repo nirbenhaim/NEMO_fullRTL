@@ -27,6 +27,7 @@ package parallel_interface_pkg;
     //   host_data[31:24] = data byte (PROG: target weight in [27:24]; READ: expected
     //                      weight in [27:24]; INF: pixel; ERASE: unused)
     //   host_data[23:8]  = packed binary address {PE[1:0], SA[3:0], ROW[3:0], COL[5:0]}
+    //                      (PE 0-3, SA 0-15, ROW 0-15, COL 0-63, counted from 0)
     //   host_data[7:0]   = reserved, must be zero
     //
     // Command is not inside the 32-bit word; parallel_interface exposes an

@@ -6,9 +6,11 @@
 // controller and the analog ANN core.  Values follow nemo_top_wrapper.sv and
 // the Drawing_16x64_SA architecture:
 //
-//   1 Core = NUM_PE PEs            (4)
-//   1 PE   = NUM_SA sub-arrays     (16)
-//   1 SA   = SA_ROWS x SA_COLS     (16 x 64 Y-Flash array)
+//   1 Core = NUM_PE PEs            (4:  PE  0, 1, 2, 3)
+//   1 PE   = NUM_SA sub-arrays     (16: SA  0, 1, ..., 15)
+//   1 SA   = SA_ROWS x SA_COLS     (16 x 64 Y-Flash array:
+//                                    ROW 0, 1, ..., 15, COL 0, 1, ..., 63)
+//   All indices count from 0 (PE 1 is the second PE).
 //   Weight = ANN_WEIGHT_WIDTH bits (4, Y-Flash conductance level)
 //   Data   = ACT_WIDTH bits INT8, applied bit-serially, MSB first (b7 -> b0);
 //            all 8 planes go to one column position before the mux advances
@@ -71,7 +73,8 @@ package ann_arch_pkg;
     localparam int RESULT_BITS      = NUM_TREES * ACT_WIDTH;      // 128 (act_out of ONE column position)
 
     // Column sweep (NEMO CS-IMC Architecture Brief Rev. 1.0 §6.2): the column
-    // mux select is common to all 4 muxes of every SA in every PE.  At column
+    // mux select (controller output sel_COL_MUX, one-hot) is common to all 4
+    // muxes of every SA in every PE.  At column
     // position k, ADC/tree g of a PE converts column g*COL_MUX_RATIO + k
     // (neuron g*16 + k of that PE).  One inference sweeps all NUM_COL_POS
     // positions, so it produces NUM_COL_POS x NUM_TREES = NUM_OUTPUTS results.

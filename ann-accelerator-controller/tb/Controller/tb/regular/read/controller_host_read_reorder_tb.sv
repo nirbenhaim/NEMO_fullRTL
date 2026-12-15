@@ -33,6 +33,7 @@ module controller_host_read_reorder_tb;
     logic [CMD_WIDTH-1:0] cmd;
     logic        ann_reset, op_done, busy;
     logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd3;   // external PROG/ERASE pulse count
+    logic [PULSE_WIDTH_WIDTH-1:0] pulse_width = 8'd5; // external PROG/ERASE pulse width (clk cycles)
     logic        read_match;
     logic [NUM_WL-1:0] sel_WL;
     logic [NUM_BL-1:0] sel_BL;
@@ -88,12 +89,12 @@ module controller_host_read_reorder_tb;
         .clk(clk), .rst_n(rst_n),
         .valid(valid), .data(pi_data), .address(address), .cmd(cmd),
         .ann_reset(ann_reset),
-        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .pulses(pulses), .analog_data_clk(),
+        .op_done(op_done), .sel_WL(sel_WL), .sel_BL(sel_BL), .sel_COL_MUX(), .pulses(pulses), .analog_data_clk(),
         .weight_read_data(weight_read_data_mock),
         .buf_reg_add(buf_reg_add), .buf_reg_ctrl(buf_reg_ctrl), .buf_read_write(buf_read_write),
         .buf_bit_sel(buf_bit_sel),
         .buf_data_out(buf_data_out), .buf_lanes(data_lanes),
-        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .read_done(), .read_addr(), .busy(busy)
+        .inf_start(), .dsa_clear(dsa_clear), .tree_start(), .col_sel(), .compute_done(compute_done), .op_timeout(), .read_data(), .read_match(read_match), .pulse_num(pulse_num), .pulse_width(pulse_width), .read_done(), .read_addr(), .busy(busy)
     );
 
     input_buffer u_buf (
