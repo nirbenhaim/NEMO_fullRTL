@@ -1,0 +1,5 @@
+inf1_adc_conversions 73728
+inf1_adc_clipped 0
+inf2_adc_conversions 73728
+inf2_adc_clipped 128
+cycles 246490

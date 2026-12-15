@@ -1,0 +1,41 @@
+PASS  [prog] 3 PROG pulses seen by the array model at cycles 4, 10, 16 after accept
+PASS  [prog] cell PE 1, SA 2, ROW 5, COL 7: weight 0 before, 3 after
+PASS  [prog] one step of +1 per pulse, applied at the end of the pulse's first cycle
+PASS  [prog] during every pulse the model selects word line 37 and bit line 71 only
+PASS  [erase] 2 ERASE pulses seen by the array model at cycles 4, 7 after accept
+PASS  [erase] cell PE 1, SA 2, ROW 5, COL 7: weight 3 before, 1 after
+PASS  [erase] one step of -1 per pulse, applied at the end of the pulse's first cycle
+PASS  [erase] during every pulse the model selects word line 37 and bit line 71 only
+PASS  [read] weight_read_data = 1 from the model during all 4 READ cycles
+PASS  [read] read_done with op_done at accept + 5; one cycle later read_data = 1, read_match = 1 (expected weight 1)
+PASS  [inf1] controller strobes: start x128, dsa_clear x16, act_start x16
+PASS  [inf1] tree out_valid = start delayed by 1 cycle, on every traced INF cycle (1-cycle tree)
+PASS  [inf1] act_valid = act_start delayed by 1 cycle
+PASS  [inf1] ADC codes of PE 1, ADC 0, SA 0 / 2 / 4 / 15 held in each start cycle = reference (512 codes)
+PASS  [inf1] tree 4 (PE 1, ADC 0) sum one cycle after each start = reference, all 128 planes
+PASS  [inf1] tree 4 DSA accumulator after each plane = reference (acc = 2 * acc + sum, MSB first)
+PASS  [inf1] acc_out = 0 in the cycle after each dsa_clear
+PASS  [inf1] tree 4 act_out after each act_start = reference outputs 64 to 79 (saturate at 255)
+PASS  [inf1] the wrapper stored all 16 column positions (columns stored = 16)
+PASS  [inf1] output buffer = reference for all 256 outputs (0 differ)
+PASS  [inf1] the 64 result words read over SPI (65 HIZ frames) = output buffer
+PASS  [inf2] controller strobes: start x128, dsa_clear x16, act_start x16
+PASS  [inf2] tree out_valid = start delayed by 1 cycle, on every traced INF cycle (1-cycle tree)
+PASS  [inf2] act_valid = act_start delayed by 1 cycle
+PASS  [inf2] ADC codes of PE 1, ADC 0, SA 0 / 2 / 4 / 15 held in each start cycle = reference (512 codes)
+PASS  [inf2] tree 4 (PE 1, ADC 0) sum one cycle after each start = reference, all 128 planes
+PASS  [inf2] tree 4 DSA accumulator after each plane = reference (acc = 2 * acc + sum, MSB first)
+PASS  [inf2] acc_out = 0 in the cycle after each dsa_clear
+PASS  [inf2] tree 4 act_out after each act_start = reference outputs 64 to 79 (saturate at 255)
+PASS  [inf2] the wrapper stored all 16 column positions (columns stored = 16)
+PASS  [inf2] output buffer = reference for all 256 outputs (0 differ)
+PASS  [inf2] the 64 result words read over SPI (65 HIZ frames) = output buffer
+PASS  [inf1] SPI frames: start frame, then 256 pixel frames with pixel k in host_data[31:24], all accepted
+PASS  [inf1] sel_WL = bit-plane of the 256 pixels in all 288 INF cycles (128 plane cycles, 0 differ)
+PASS  [inf2] SPI frames: start frame, then 256 pixel frames with pixel k in host_data[31:24], all accepted
+PASS  [inf2] sel_WL = bit-plane of the 256 pixels in all 288 INF cycles (128 plane cycles, 0 differ)
+PASS  [inf1] pixel 254 SPI frame: 35 bits on mosi = {host_data 0xFE000000, cmd 100}
+
+SUMMARY: 37 passed, 0 failed
+
+EVENTS: {"prog": {"accept": 368, "idle": 392, "pulse_starts": [372, 378, 384]}, "erase": {"accept": 762, "idle": 774, "pulse_starts": [766, 769]}, "read": {"accept": 1156, "read_done": 1161, "idle": 1162}, "inf1": {"last_pixel": 98830, "inf_on": 98832, "compute_done": 99119, "starts": [98833, 98834, 98835], "acts": [98842, 98860, 98878]}, "inf2": {"last_pixel": 221477, "inf_on": 221479, "compute_done": 221766, "starts": [221480, 221481, 221482], "acts": [221489, 221507, 221525]}}

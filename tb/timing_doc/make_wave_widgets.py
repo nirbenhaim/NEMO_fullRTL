@@ -33,9 +33,10 @@ META = {
 }
 
 GROUP_COLOR = {"P": "var(--cds-chart-categorical-1)", "W": "var(--cds-chart-categorical-2)",
-               "C": "var(--cds-chart-categorical-3)", "O": "var(--cds-chart-categorical-4)"}
+               "C": "var(--cds-chart-categorical-3)", "O": "var(--cds-chart-categorical-4)",
+               "A": "var(--cds-chart-categorical-5)", "D": "var(--cds-chart-categorical-6)"}
 GROUP_WORD = {"P": "wrapper pad", "W": "wrapper internal", "C": "controller internal",
-              "O": "controller output"}
+              "O": "controller output", "A": "array model", "D": "digital RTL"}
 QUIET = {"0", "-", "HIZ", "HIZ 000", "IDLE"}
 
 
@@ -57,7 +58,7 @@ def build(name, events):
     for s in sigs:
         if s["kind"] != "k" and s["group"] not in groups_used:
             groups_used.append(s["group"])
-    order = [g for g in "PWCO" if g in groups_used]
+    order = [g for g in "PWCOAD" if g in groups_used]
 
     names = []
     for i, s in enumerate(sigs):
@@ -87,7 +88,7 @@ def build(name, events):
         f"const c0 = {c0}, n = {n}, ref = {ref}, x0 = {x0}, x1 = {x1}, rh = {rh}, yr = {y_rows}; "
         "const cw = (x1 - x0) / n, X = c => x0 + (c - c0) * cw, Y = i => yr + i * rh + rh / 2; "
         "const ink = 'var(--cds-text-primary)', quiet = 'var(--cds-text-secondary)', grid = 'var(--cds-chart-grid)', edge = 'var(--cds-chart-axis)', accent = 'var(--cds-chart-status-warning)'; "
-        "const colOf = g => g === 'P' ? 'var(--cds-chart-categorical-1)' : g === 'W' ? 'var(--cds-chart-categorical-2)' : g === 'C' ? 'var(--cds-chart-categorical-3)' : 'var(--cds-chart-categorical-4)'; "
+        "const colOf = g => `var(--cds-chart-categorical-${'PWCOAD'.indexOf(g) + 1})`; "
         "const quietV = v => v === '0' || v === '-' || v === 'HIZ' || v === 'HIZ 000' || v === 'IDLE'; "
         "const cyc = Array.from({length: n}, (_, j) => c0 + j); "
         f"const ticks = cyc.filter(c => (c - ref) % {step} === 0); "
@@ -114,23 +115,28 @@ def build(name, events):
     return code
 
 
-def build_spi():
-    d = json.loads((OUT / "wave_spi.json").read_text())
+def build_spi(d=None, title=None, sub=None, payload_word="payload (weight)", cmd_name="PROG",
+              slug="spi-frame"):
+    """Frame-bit figure. Defaults draw the PROG frame of the wrapper doc."""
+    if d is None:
+        d = json.loads((OUT / "wave_spi.json").read_text())
     bits = d["bits"]
     x0, x1 = 24, 976
     cw = (x1 - x0) / 35
-    words = {"payload": "payload (weight)", "PE": "PE", "SA": "SA", "ROW": "ROW", "COL": "COL",
+    words = {"payload": payload_word, "PE": "PE", "SA": "SA", "ROW": "ROW", "COL": "COL",
              "reserved": "reserved", "cmd": "cmd"}
     fields = []
     for i, (nm, f) in enumerate(d["fields"].items()):
         fields.append("{n:'%s',w:'%s',msb:%d,lsb:%d,v:%d,b:'%s',c:%d}" % (nm, words[nm], f["msb"], f["lsb"], f["v"],
                                                                           f["bin"], i % 4 + 1))
     data = ",".join("{b:%d,v:%d}" % (34 - j, v) for j, v in enumerate(bits))
-    title = "The 35-bit SPI frame of the PROG command, as sampled on mosi"
-    sub = (f"MSB first, one bit per sclk rise. Frame = host_data 0x{d['host_data'][:4]}_{d['host_data'][4:]} "
-           f"followed by cmd 010 = 0x{d['frame']} (35 bits).")
+    if title is None:
+        title = "The 35-bit SPI frame of the PROG command, as sampled on mosi"
+    if sub is None:
+        sub = (f"MSB first, one bit per sclk rise. Frame = host_data 0x{d['host_data'][:4]}_{d['host_data'][4:]} "
+               f"followed by cmd 010 = 0x{d['frame']} (35 bits).")
     code = (
-        "export default () => <claude.Visualize data-claude-component='spi-frame' "
+        f"export default () => <claude.Visualize data-claude-component='{slug}' "
         "sources={{bits:{kind:'data', data:[" + data + "]}, fields:{kind:'data', data:[" + ",".join(fields) + "]}}}>"
         "{({bits, fields, datum}) => { "
         f"const x0 = {x0}, cw = {cw:.4f}, X = b => x0 + (34 - b) * cw; "
@@ -150,7 +156,8 @@ def build_spi():
         "<g data-claude-anchor='fields'>{fields.map(f => { const xa = X(f.msb) + 1, xb = X(f.lsb) + cw - 1, xm = (xa + xb) / 2; "
         "return <g key={f.n}><rect x={xa} y='168' width={xb - xa} height='6' rx='2' fill={col(f.c)}/>"
         "<text x={xm} y='194' textAnchor='middle' fontSize='13' fontWeight='600' fill={ink} {...datum(f, 'w')}>{f.w}</text>"
-        "<text x={xm} y='212' textAnchor='middle' fontSize='12.5' fill={ink} {...datum(f, 'v')}>{f.n === 'cmd' ? `${f.b} = PROG` : `${f.b} = ${f.v}`}</text>"
+        "<text x={xm} y='212' textAnchor='middle' fontSize='12.5' fill={ink} {...datum(f, 'v')}>{f.n === 'cmd' ? `${f.b} = "
+        + cmd_name + "` : `${f.b} = ${f.v}`}</text>"
         "<text x={xm} y='229' textAnchor='middle' fontSize='11.5' fill={quiet} {...datum(f, 'msb')}>[{f.msb}:{f.lsb}]</text></g>; })}</g>"
         "<text data-claude-text-id='first' x='24' y='252' fontSize='12' fill={quiet}>bit 34 is sent first, bit 0 (cmd LSB) last; frame bit = host_data bit + 3</text>"
         "</svg>; }}</claude.Visualize>;"
