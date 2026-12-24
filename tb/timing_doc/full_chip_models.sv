@@ -165,8 +165,6 @@ module full_nemo_chip
     import controller_pkg::*;
 (
     input  logic clk, rst_n,
-    input  logic [PULSE_NUM_WIDTH-1:0]   pulse_num,
-    input  logic [PULSE_WIDTH_WIDTH-1:0] pulse_width,
     input  logic sclk, mosi, csn, scan_en,
     output logic miso, irq, piso_out,
     input  logic op_done                 // analog handshake, driven by the testbench
@@ -186,7 +184,7 @@ module full_nemo_chip
     logic                         dig_reset;
 
     nemo_top_wrapper u_wrapper (
-        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num), .pulse_width(pulse_width),
+        .clk(clk), .rst_n(rst_n),
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(), .dft1_buff(),

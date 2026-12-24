@@ -39,13 +39,13 @@ package controller_pkg;
     //--------------------------------------------------------------------------
     // External PROG/ERASE pulse count (Rev 6)
     //--------------------------------------------------------------------------
-    // The number of PROG/ERASE pulses comes from an external source (pad /
-    // FPGA) on pulse_num[PULSE_NUM_WIDTH-1:0], latched when the command is
+    // The number of PROG/ERASE pulses comes from the host frame
+    // (host_data[31:24]) on pulse_num[PULSE_NUM_WIDTH-1:0], latched when the command is
     // accepted.  0 = no pulse: the command is ignored (completes at once).
     localparam int PULSE_NUM_WIDTH = 8;   // 1..255 pulses
 
-    // PROG/ERASE pulse width (2026-12-15): also an external input (pad /
-    // FPGA), pulse_width[PULSE_WIDTH_WIDTH-1:0] in clk cycles, shared by PROG
+    // PROG/ERASE pulse width (2026-12-15): also from the host frame
+    // (host_data[7:0]), pulse_width[PULSE_WIDTH_WIDTH-1:0] in clk cycles, shared by PROG
     // and ERASE and latched with the command like pulse_num.  0 = command
     // ignored.  Replaces the TPROG / TERASE parameters.
     localparam int PULSE_WIDTH_WIDTH = 8; // 1..255 cycles (25.5 us at 10 MHz)

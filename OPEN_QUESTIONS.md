@@ -8,12 +8,13 @@ Status as of 2026-12-15 (RTL Rev 8, 1-cycle ADC + `sel_COL_MUX` + `pulse_width` 
 
 | Earlier question | Decision (Rev 8) |
 |---|---|
-| Q1. Cell mode s0 / s1 / s2 | `pulses[2:0]` from the controller drives s2 s1 s0 of every WL / BL mux (`pulses[0]` = s0). It combines the host command with the pulse timing: PROG / ERASE = `pulse_num` pulses of `pulse_width` cycles (both pads); READ = constant until `op_done`; INF = constant for the whole sweep; HIZ otherwise. `host_cmd` (SPI frame bits [2:0]) goes only to the controller and is no longer a top-level output. |
+| Q1. Cell mode s0 / s1 / s2 | `pulses[2:0]` from the controller drives s2 s1 s0 of every WL / BL mux (`pulses[0]` = s0). It combines the host command with the pulse timing: PROG / ERASE = `pulse_num` pulses of `pulse_width` cycles (both in the SPI frame); READ = constant until `op_done`; INF = constant for the whole sweep; HIZ otherwise. `host_cmd` (SPI frame bits [2:0]) goes only to the controller and is no longer a top-level output. |
 | Q2. SIPO or parallel interface | Parallel. The core is driven by `sel_WL[255:0]` (bit = SA·16 + ROW) and `sel_BL[255:0]` (bit = PE·64 + COL). `ann_core_word`, `ann_input_bits` and `col_sel` are removed. |
 | Q3. Feb TO placeholders | Deleted: `pulse`, `set`, `rst_dsa`, `row_sel` (`s0_p/s1_p/s2_p`), `clk_sipo`, `cs`. |
 | ADC conversion time | Corrected 2026-12-14: one ADC conversion = 1 clock cycle (was 8), plus 1 cycle for the adder tree. `TINF = 1`; a column is 8 + 10 = 18 cycles, one inference 1 + 16 × 18 = 289 compute cycles. |
 | Column-mux select | 2026-12-14: new output `sel_COL_MUX[15:0]`, one-hot select of the 16:1 column muxes in front of the ADCs (common to all 16 ADCs). Bit k = columns k, 16+k, 32+k, 48+k. Same register as the INF columns on `sel_BL`; 0 outside INF. |
 | PROG / ERASE pulse width | 2026-12-15: new pad bus `pulse_width[7:0]` (clk cycles, 1..255), shared by PROG and ERASE, latched with the command like `pulse_num`; 0 = command ignored. Replaces the `TPROG` / `TERASE` parameters (placeholders 5 / 2). |
+| `pulse_num` / `pulse_width` pads | 2026-12-24 (branch `roman/spi-pulse-config`, to review with Nir): the 16 pads are removed. Both values travel in the PROG / ERASE SPI frame: `host_data[31:24]` = `pulse_num`, `host_data[7:0]` = `pulse_width` (the reserved-bits check stays for READ and INF). |
 | O5. Analog clock `analog_data_clk` | Approved as built (2026-12-14): the inverted core clock, gated so it runs only while `pulses` is not HIZ (low in HIZ, including the gaps between PROG / ERASE pulses). One rising edge per mode cycle, in the middle of the data. Glitch-free latch-based gate (`analog_clk_gate.sv`; library clock-gating cell in synthesis). |
 
 ---
@@ -78,4 +79,4 @@ must be wider (e.g. 16 bits = up to 6.5 ms) or the clock faster.
 ### O4. PROG target weight
 
 The PROG payload (target weight) is no longer sent to the core, because the
-`pulse_num` pad sets the level. Confirm that the core needs no target value.
+`pulse_num` field sets the level. Confirm that the core needs no target value.

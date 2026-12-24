@@ -167,7 +167,7 @@ module parallel_interface_controller_integration_tb;
     );
         logic [WEIGHT_ADDR_WIDTH-1:0] pi_addr;
         logic        pi_valid;
-        pi_valid = (host_c != CMD_HIZ) && host_word_is_valid(host_pkt);
+        pi_valid = (host_c != CMD_HIZ) && host_word_is_valid(host_pkt, host_c);
         pi_addr  = extract_address(host_pkt);
         $fdisplay(fd, "  // Host packet: host_cmd=%s (%b)", cmd_name(host_c), host_c);
         $fdisplay(fd, "  //   host_data:");
@@ -472,7 +472,7 @@ module parallel_interface_controller_integration_tb;
         check_cmd(CMD_ERASE, pack_ann_addr(2'd0, 4'd0, 4'd3, 6'd60), 8'h00, PULSE_MODE_ERASE, "10_ERASE");   // 0x00FC
         @(posedge clk);
 
-        check_rsvd_reject(CMD_PROG, pack_ann_addr(2'd2, 4'd11, 4'd6, 6'd42), 8'h05, 8'h01, "11_RSVD_REJECT"); // 0xADAA, rsvd=0x01
+        check_rsvd_reject(CMD_READ, pack_ann_addr(2'd2, 4'd11, 4'd6, 6'd42), 8'h05, 8'h01, "11_RSVD_REJECT"); // 0xADAA, rsvd=0x01
         @(posedge clk);
 
         $fdisplay(fd, "// Summary: PASS=%0d FAIL=%0d", pass_c, fail_c);

@@ -50,7 +50,7 @@ module nemo_timing_scenario_tb;
     // Pads
     //--------------------------------------------------------------------------
     logic clk = 0, rst_n = 0, sclk = 0, mosi = 0, csn = 1, scan_en = 0;
-    logic [PULSE_NUM_WIDTH-1:0] pulse_num = '0;
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = '0;          // sent in the PROG / ERASE frames
     logic [PULSE_WIDTH_WIDTH-1:0] pulse_width = '0;
     logic miso, irq, piso_out, dft0_buff, dft1_buff;
 
@@ -72,7 +72,7 @@ module nemo_timing_scenario_tb;
     always #(CLK_HALF) clk = ~clk;
 
     nemo_top_wrapper dut (
-        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num), .pulse_width(pulse_width),
+        .clk(clk), .rst_n(rst_n),
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
@@ -210,7 +210,7 @@ module nemo_timing_scenario_tb;
             $fdisplay(fd, "%0d,%s,%0b,%0b,%0b,%0b,%0b,%0d,%0b,%0b,%0d,%0d,%0b,%0d,%s,%s,%0d,%0b,%0d,%0b,%0d,%0d,%0d,%0b,%0b,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%04h,%0d,%0b,%0b,%0b,%0b,%0b,%0b,%0b,%0b,%0b,%0b,%0d,%0b,%0b,%0b,%0b,%0d,%0d,%08h,%02h,%04h,%064h,%064h",
                 cyc, phase,
                 csn, sclk, mosi, dut.frame_done_clk, dut.host_valid, dut.host_cmd,
-                dut.pi_valid_out, dut.ctrl_valid, pulse_num, pulse_width, op_done, weight_read_data,
+                dut.pi_valid_out, dut.ctrl_valid, dut.host_pulse_num, dut.host_pulse_width, op_done, weight_read_data,
                 dut.u_ann_controller.state.name(), dut.u_ann_controller.pe_state.name(),
                 dut.u_ann_controller.pe_left, dut.u_ann_controller.rd_go,
                 dut.u_ann_controller.pixel_cnt, dut.buf_read_write, dut.buf_reg_add, dut.buf_reg_ctrl,
@@ -242,11 +242,11 @@ module nemo_timing_scenario_tb;
         repeat (10) @(posedge clk);
 
         phase = "prog";  pulse_num = 8'd3; pulse_width = 8'd5;
-        spi_send(build_host_ann_word(8'h00, a_cell), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a_cell), CMD_PROG);
         wait_idle();
 
         phase = "erase"; pulse_num = 8'd2; pulse_width = 8'd2;
-        spi_send(build_host_ann_word(8'h00, a_cell), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a_cell), CMD_ERASE);
         wait_idle();
 
         phase = "read";

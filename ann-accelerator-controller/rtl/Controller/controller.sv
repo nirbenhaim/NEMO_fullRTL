@@ -94,7 +94,7 @@ module ann_controller #(
     input  logic [CMD_WIDTH-1:0]          cmd,       // host_cmd (mode) from parallel interface
 
     //======================================================================
-    // External PROG/ERASE pulse count and width (pad / FPGA), latched on
+    // PROG/ERASE pulse count and width (fields of the host frame), latched on
     // command accept
     //======================================================================
     input  logic [PULSE_NUM_WIDTH-1:0]    pulse_num,

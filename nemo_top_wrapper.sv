@@ -192,6 +192,12 @@
 //       in clk cycles (1..255, 100 ns each at 10 MHz), shared by PROG and
 //       ERASE and latched with the command like pulse_num.  0 = command
 //       ignored.  Replaces the TPROG / TERASE parameters (placeholders 5 / 2).
+//  [53] pulse_num / pulse_width pads removed (16 pads): both are now fields of
+//       the PROG / ERASE SPI frame, in the bits those commands did not use:
+//       host_data[31:24] = pulse_num, host_data[7:0] = pulse_width.  Same
+//       widths and same meaning as before (1..255, 0 = command ignored); the
+//       frame stays 35 bits.  The reserved-bits check now applies to READ and
+//       INF only.  Supersedes the pad parts of [38] and [52].
 //
 //  CLEAN-UP – dead logic from Roman's interface review (2026-12)
 //  ──────────────────────────────────────────────────────────────
@@ -221,21 +227,21 @@
 //  HOST WORD FORMAT (packed binary – from SPI frame)
 //  ─────────────────────────────────────────────────
 //   host_data[31:24]  payload  (READ: expected weight in [27:24]; INF: pixel
-//                               byte; PROG / ERASE: unused)
+//                               byte; PROG / ERASE: pulse_num)
 //   host_data[23:22]  PE       (2-bit binary, 0-3)
 //   host_data[21:18]  SA       (4-bit binary, 0-15)
 //   host_data[17:14]  ROW      (4-bit binary, 0-15)
 //   host_data[13:8]   COL      (6-bit binary, 0-63)
-//   host_data[7:0]    reserved / zero (non-zero → frame rejected)
+//   host_data[7:0]    PROG / ERASE: pulse_width; other commands: reserved /
+//                     zero (non-zero → frame rejected)
 //
 //  HOST COMMAND SEQUENCES (one SPI frame per line)
 //  ───────────────────────────────────────────────
-//   PROG  : {weight, addr, PROG}            → pulse_num PROG pulses of
+//   PROG  : {pulse_num, addr, pulse_width, PROG}  → pulse_num PROG pulses of
 //                                             pulse_width cycles at addr
-//   ERASE : {x,      addr, ERASE}           → pulse_num ERASE pulses of
+//   ERASE : {pulse_num, addr, pulse_width, ERASE} → pulse_num ERASE pulses of
 //                                             pulse_width cycles at addr
-//           (pulse_num / pulse_width = external pad buses, latched with the
-//           command)
+//           (pulse_num or pulse_width = 0 → command ignored)
 //   READ  : {expected, addr, READ}          → read one cell until op_done,
 //           compare with expected[3:0]; result + match in the next frame's
 //           response
@@ -253,8 +259,8 @@ module nemo_top_wrapper #(
     parameter int OP_DONE_TIMEOUT = controller_pkg::DEFAULT_OP_DONE_TIMEOUT,  // analog op_done wait
     parameter int COLLECT_TIMEOUT = controller_pkg::DEFAULT_COLLECT_TIMEOUT,  // gap between pixel frames
     // Timing in clk cycles (defaults from controller_pkg).  PROG/ERASE pulse
-    // count and width come from the pulse_num / pulse_width pads (FIX #38,
-    // #52); READ ends on op_done (FIX #46).
+    // count and width come from the PROG / ERASE host frame (FIX #53); READ
+    // ends on op_done (FIX #46).
     parameter int TINF = controller_pkg::TINF,         // 1: plane hold = one ADC conversion (FIX #50)
     parameter int PULSE_GAP = controller_pkg::PULSE_GAP
 ) (
@@ -265,15 +271,6 @@ module nemo_top_wrapper #(
     input  logic        clk,            // system clock from an external source (pad / FPGA), FIX #40
                                         //   10 MHz / 100 ns in the datapath flow
     input  logic        rst_n,          // active-low async chip reset  (pad 34)
-
-    // -------------------------------------------------------------------------
-    //  PAD: PROG / ERASE pulse count and width  (external source: pads /
-    //  FPGA), FIX #38 / #52.  Sampled when a PROG / ERASE command is accepted
-    //  (keep them stable from the end of the SPI frame until busy = 1).
-    //  Either = 0 -> command ignored.
-    // -------------------------------------------------------------------------
-    input  logic [controller_pkg::PULSE_NUM_WIDTH-1:0]   pulse_num,    // pulses per command
-    input  logic [controller_pkg::PULSE_WIDTH_WIDTH-1:0] pulse_width,  // clk cycles per pulse (PROG and ERASE)
 
     // -------------------------------------------------------------------------
     //  PAD: SPI host interface  (pads 30-33)
@@ -396,6 +393,8 @@ module nemo_top_wrapper #(
     logic                      frame_done_clk;    // 1-cycle pulse per frame
 
     logic [WORD_W-1:0] host_data;        // packed binary word from SPI frame
+    logic [controller_pkg::PULSE_NUM_WIDTH-1:0]   host_pulse_num;    // PROG / ERASE: pulses per command (FIX #53)
+    logic [controller_pkg::PULSE_WIDTH_WIDTH-1:0] host_pulse_width;  // PROG / ERASE: clk cycles per pulse (FIX #53)
     logic [CMD_W-1:0]  host_cmd;         // mode from SPI frame bits [2:0] -> controller only (FIX #45)
     logic              host_valid;       // 1-cycle strobe per received frame
 
@@ -552,6 +551,10 @@ module nemo_top_wrapper #(
     assign host_pe_addr  = ann_arch_pkg::get_pe_id (ann_arch_pkg::word_addr(host_data));
     assign host_col_addr = ann_arch_pkg::get_col_id(ann_arch_pkg::word_addr(host_data));
 
+    // PROG / ERASE pulse count and width, same frame as the command (FIX #53)
+    assign host_pulse_num   = parallel_interface_pkg::extract_pulse_num(host_data);
+    assign host_pulse_width = parallel_interface_pkg::extract_pulse_width(host_data);
+
     // =========================================================================
     //  Parallel Interface instantiation  (FIX #10: packed host word, no remap)
     // =========================================================================
@@ -606,9 +609,9 @@ module nemo_top_wrapper #(
         .data             (pi_data_out),
         .address          (pi_addr_out),
         .cmd              (pi_cmd_out),
-        // External PROG/ERASE pulse count and width (FIX #38, #52)
-        .pulse_num        (pulse_num),
-        .pulse_width      (pulse_width),
+        // PROG/ERASE pulse count and width from the host frame (FIX #53)
+        .pulse_num        (host_pulse_num),
+        .pulse_width      (host_pulse_width),
         // Analog core
         .op_done          (op_done),
         .weight_read_data (weight_read_data),

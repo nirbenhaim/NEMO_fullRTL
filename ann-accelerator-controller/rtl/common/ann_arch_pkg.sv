@@ -103,13 +103,13 @@ package ann_arch_pkg;
     //--------------------------------------------------------------------------
     // 32-bit word format (host_data from SPI)
     //--------------------------------------------------------------------------
-    //   [31:24] payload  (weight in [27:24] for PROG, expected weight in [27:24]
+    //   [31:24] payload  (pulse_num for PROG / ERASE, expected weight in [27:24]
     //                     for READ, pixel byte for INF)
     //   [23:22] PE   (binary)
     //   [21:18] SA   (binary)
     //   [17:14] ROW  (binary)
     //   [13:8]  COL  (binary)
-    //   [7:0]   reserved, must be zero
+    //   [7:0]   pulse_width for PROG / ERASE; reserved, must be zero otherwise
     //--------------------------------------------------------------------------
     localparam int WORD_WIDTH      = 32;
     localparam int WORD_DATA_MSB   = WORD_WIDTH - 1;                   // 31

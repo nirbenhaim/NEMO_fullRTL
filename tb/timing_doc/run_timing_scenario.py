@@ -26,7 +26,7 @@ OUT = ROOT / "tb" / "timing_doc" / "out"
 TB = "nemo_timing_scenario_tb"
 CLK_NS = 10                                          # simulation clk period
 
-TPROG, TERASE = 5, 2                                 # pulse_width pad values driven by the testbench
+TPROG, TERASE = 5, 2                                 # pulse_width values sent by the testbench
 GAP = 1                                              # controller_pkg::PULSE_GAP
 TINF, T_COL_BND, NCOL, NPLANE = 1, 10, 16, 8
 T_COL = NPLANE * TINF + T_COL_BND                    # 18
@@ -86,7 +86,7 @@ def check_all(R):
         ck(phase, S(a + 1, "pe_state") == "PE_HIZ" and S(a + 2, "pe_state") == "PE_SELECT"
            and I(a + 1, "pulses") == 0, "PE_HIZ at accept+1 (mode HIZ), PE_SELECT at accept+2")
         ck(phase, I(a, "pulse_width") == T and I(a, "pulse_num") == N,
-           f"pads at accept {a}: pulse_num = {N}, pulse_width = {T} (latched with the command)")
+           f"frame fields at accept {a}: pulse_num = {N}, pulse_width = {T} (latched with the command)")
         od = next(c for c in range(a + 2, a + 50) if S(c, "op_done") == "1")
         p0 = od + 1
         ck(phase, I(p0, "pulses") == code and I(od, "pulses") == 0,
@@ -245,8 +245,8 @@ SIG = {
     "csn":        ("csn", "b", lambda r: r["csn"], "csn"),
     "sclk":       ("sclk", "b", lambda r: r["sclk"], "sclk"),
     "mosi":       ("mosi", "b", lambda r: r["mosi"], "mosi"),
-    "pulse_num":  ("pulse_num", "v", lambda r: r["pulse_num"], "pulse_num"),
-    "pulse_width": ("pulse_width", "v", lambda r: r["pulse_width"], "pulse_width"),
+    "pulse_num":  ("pulse_num", "v", lambda r: r["pulse_num"], "dut/host_pulse_num"),
+    "pulse_width": ("pulse_width", "v", lambda r: r["pulse_width"], "dut/host_pulse_width"),
     "frame_done": ("frame_done_clk", "b", lambda r: r["frame_done_clk"], "dut/frame_done_clk"),
     "host_valid": ("host_valid", "b", lambda r: r["host_valid"], "dut/host_valid"),
     "host_cmd":   ("host_cmd", "v", lambda r: CMD[r["host_cmd"]], "dut/host_cmd"),
@@ -292,7 +292,7 @@ SIG = {
 
 # group of each signal in the drawing: P = wrapper pad, W = wrapper internal,
 # C = controller internal, O = controller output (to the analog core / datapath)
-GROUP = {"clk": "P", "csn": "P", "sclk": "P", "mosi": "P", "pulse_num": "P", "pulse_width": "P", "op_done": "P", "wrd": "P",
+GROUP = {"clk": "P", "csn": "P", "sclk": "P", "mosi": "P", "pulse_num": "W", "pulse_width": "W", "op_done": "P", "wrd": "P",
          "frame_done": "W", "host_valid": "W", "host_cmd": "W", "host_data": "W", "pi_valid": "W", "ctrl_valid": "W",
          "state": "C", "pe_state": "C", "pe_left": "C", "rd_go": "C", "pixel_cnt": "C", "inf_pre": "C",
          "step": "C", "bnd": "C", "bit_sel": "C", "buf_rw": "C", "buf_add": "C",

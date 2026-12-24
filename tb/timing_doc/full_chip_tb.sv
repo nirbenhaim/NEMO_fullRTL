@@ -6,8 +6,8 @@
 //   nemo_top_wrapper (parallel interface, input buffer, controller)  - RTL
 //   4 x full_pe_digital = 16 x {addr_tree_Nir_flow, dsa, act_sat}    - RTL
 //   full_yflash_array_model (cells, column muxes, ADCs)             - model
-// The testbench drives only the chip pads (SPI, pulse_num, pulse_width) and
-// the analog handshake op_done.
+// The testbench drives only the chip pads (SPI; pulse_num / pulse_width are
+// fields of the PROG / ERASE frames) and the analog handshake op_done.
 //
 // Scenario:
 //   0. Backdoor weights "A": for output o = PE*64 + COL, one cell of weight 1
@@ -51,7 +51,7 @@ module full_chip_tb;
     localparam string OUTD    = "tb/timing_doc/out_full/";
 
     logic clk = 0, rst_n = 0, sclk = 0, mosi = 0, csn = 1, scan_en = 0;
-    logic [PULSE_NUM_WIDTH-1:0]   pulse_num   = '0;
+    logic [PULSE_NUM_WIDTH-1:0]   pulse_num   = '0;   // sent in the PROG / ERASE frames
     logic [PULSE_WIDTH_WIDTH-1:0] pulse_width = '0;
     logic miso, irq, piso_out;
     logic op_done = 0;
@@ -59,7 +59,7 @@ module full_chip_tb;
     always #(CLK_HALF) clk = ~clk;
 
     full_nemo_chip dut (
-        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num), .pulse_width(pulse_width),
+        .clk(clk), .rst_n(rst_n),
         .sclk(sclk), .mosi(mosi), .csn(csn), .scan_en(scan_en),
         .miso(miso), .irq(irq), .piso_out(piso_out), .op_done(op_done)
     );
@@ -235,7 +235,7 @@ module full_chip_tb;
         if (fd && trace_on)
             $fdisplay(fd, "%0d,%s,%0d,%0d,%0d,%0d,%0d,%08h,%0d,%0d,%0d,%0d,%s,%s,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%04h,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d",
                 cyc, phase, csn, sclk, mosi,
-                `W.host_valid, `W.host_cmd, `W.host_data, `W.ctrl_valid, pulse_num, pulse_width, op_done,
+                `W.host_valid, `W.host_cmd, `W.host_data, `W.ctrl_valid, `W.host_pulse_num, `W.host_pulse_width, op_done,
                 `C.state.name(), `C.pe_state.name(), `C.pe_left, `W.pulses, dut.analog_data_clk,
                 $countones(`W.sel_WL), lsb_idx(`W.sel_WL), wl_plane(),
                 $countones(`W.sel_BL), lsb_idx(`W.sel_BL), bl_colpos(), `W.sel_COL_MUX,
@@ -286,10 +286,10 @@ module full_chip_tb;
 
         trace_on = 1;
         phase = "prog";  pulse_num = 8'd3; pulse_width = 8'd5;
-        spi_send(build_host_ann_word(8'h00, a_cell), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a_cell), CMD_PROG);
         wait_idle();
         phase = "erase"; pulse_num = 8'd2; pulse_width = 8'd2;
-        spi_send(build_host_ann_word(8'h00, a_cell), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a_cell), CMD_ERASE);
         wait_idle();
         phase = "read";
         spi_send(build_host_ann_word(8'h01, a_cell), CMD_READ);
