@@ -147,7 +147,7 @@ After running simulations, check the `target/` directory:
 
 ### PROG/ERASE pulse count and width (`pulse_num`, `pulse_width`)
 
-The number of PROG/ERASE pulses and their width are not parameters or tables: they come from the external inputs `pulse_num[7:0]` and `pulse_width[7:0]` (pads / FPGA) and are latched when the command is accepted. The controller plays **N = `pulse_num`** pulses of **W = `pulse_width`** clk cycles (the same input for PROG and ERASE) with **`PULSE_GAP` HIZ between pulses** (`pulse_total = N*W + (N-1)*PULSE_GAP`). `pulse_num = 0` or `pulse_width = 0` means the command is ignored (no pulse, never busy). There is no verify step; the host checks a cell with a READ whose payload carries the expected weight (`read_match`).
+The number of PROG/ERASE pulses and their width are not parameters or tables: they come from the PROG / ERASE host frame, `pulse_num[7:0]` = `host_data[31:24]` and `pulse_width[7:0]` = `host_data[7:0]`, and are latched when the command is accepted. The controller plays **N = `pulse_num`** pulses of **W = `pulse_width`** clk cycles (the same input for PROG and ERASE) with **`PULSE_GAP` HIZ between pulses** (`pulse_total = N*W + (N-1)*PULSE_GAP`). `pulse_num = 0` or `pulse_width = 0` means the command is ignored (no pulse, never busy). There is no verify step; the host checks a cell with a READ whose payload carries the expected weight (`read_match`).
 
 ## Troubleshooting
 

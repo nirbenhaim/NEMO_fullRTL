@@ -3,7 +3,8 @@
 //------------------------------------------------------------------------------
 // Tests: data = host_data[31:24], address = host_data[23:8] (packed binary
 //       {PE[15:14], SA[13:10], ROW[9:6], COL[5:0]}), cmd = host_cmd, and
-//       valid = (host_cmd != HIZ) && host_data[7:0] == 0 && fields in range
+//       valid = (host_cmd != HIZ) && fields in range && host_data[7:0] == 0
+//       (PROG / ERASE: host_data[7:0] = pulse_width, any value)
 //       for several host_data / host_cmd patterns (ann_address host layout).
 //------------------------------------------------------------------------------
 
@@ -47,7 +48,7 @@ module parallel_interface_extract_tb;
 
     // Reference model for valid
     function automatic logic exp_valid(input logic [WORD_WIDTH-1:0] w, input logic [CMD_WIDTH-1:0] c);
-        return (c != CMD_HIZ) && (w[WORD_RSVD_WIDTH-1:0] == '0);
+        return (c != CMD_HIZ) && (c == CMD_PROG || c == CMD_ERASE || w[WORD_RSVD_WIDTH-1:0] == '0);
     endfunction
 
     task automatic log_decode(input string tag);
@@ -106,7 +107,7 @@ module parallel_interface_extract_tb;
             if (get_pe_id(address) == 2'd1 && get_sa_id(address) == 4'd9 &&
                 get_row_id(address) == 4'd5 && get_col_id(address) == 6'd42 &&
                 extract_address(host_data) == par && extract_data(host_data) == 8'd0 &&
-                host_word_is_valid(host_data))
+                host_word_is_valid(host_data, CMD_READ))
                 begin pass_count++; $display("    RESULT: PASS (field round-trip)"); end
             else
                 begin fail_count++; $display("    RESULT: FAIL (field round-trip)"); end
@@ -134,10 +135,25 @@ module parallel_interface_extract_tb;
         for (int b = 0; b < WORD_RSVD_WIDTH; b++) begin
             logic [WORD_WIDTH-1:0] w;
             w = build_host_ann_word(8'h3C, 16'h0421) | (32'd1 << b);
-            check_word($sformatf("Test: reserved bit %0d set (ERASE)", b), w, CMD_ERASE, 1'b0);
-            if (host_word_is_valid(w))
+            check_word($sformatf("Test: reserved bit %0d set (READ)", b), w, CMD_READ, 1'b0);
+            if (host_word_is_valid(w, CMD_READ))
                 begin fail_count++; $display("    RESULT: FAIL (host_word_is_valid should be 0)"); end
         end
+
+        // Pattern 17..18: PROG / ERASE carry pulse_num in [31:24], pulse_width in [7:0]
+        check_word("Test: PROG pulse_num=0xA5 pulse_width=0x3C",
+                   build_host_pulse_word(8'hA5, 8'h3C, 16'h0421), CMD_PROG, 1'b1);
+        check_word("Test: ERASE pulse_num=0x01 pulse_width=0xFF",
+                   build_host_pulse_word(8'h01, 8'hFF, 16'hFFFF), CMD_ERASE, 1'b1);
+        if (host_data == 32'h01FFFFFF && extract_pulse_num(host_data) == 8'h01 &&
+            extract_pulse_width(host_data) == 8'hFF)
+            begin pass_count++; $display("    RESULT: PASS (pulse field round-trip)"); end
+        else
+            begin fail_count++; $display("    RESULT: FAIL (pulse field round-trip)"); end
+
+        // Pattern 19: INF pixel frame with a reserved bit set -> not valid
+        check_word("Test: INF reserved bit set",
+                   build_host_ann_word(8'h3C, 16'h0421) | 32'h80, CMD_INF, 1'b0);
 
         #10;
         $display("----------------------------------------");

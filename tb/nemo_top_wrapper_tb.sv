@@ -8,21 +8,21 @@
 //
 //   T1  idle state after reset
 //   T2  PROG via SPI at the max address  (PE3 SA15 ROW15 COL63), pulse_num=10,
-//       pulse_width=TPROG (pad): exactly 10 PROG pulses of TPROG cycles,
+//       pulse_width=TPROG (frame fields): exactly 10 PROG pulses of TPROG cycles,
 //       PULSE_GAP between, no READ
 //       (no verify step, Rev 6), sel_WL bit 255 / sel_BL bit 255 -> cell = 0xA
 //   T3  PROG via SPI at a second address (PE 1, SA 2, ROW 5, COL 7), pulse_num=3
 //   T4  READ-compare via SPI (expected weight in the payload)
 //   T4b READ holds mode READ until op_done (core answers 30 cycles late)
-//   T5  ERASE via SPI, pulse_num=15, pulse_width=TERASE (pad): 15 pulses of
+//   T5  ERASE via SPI, pulse_num=15, pulse_width=TERASE: 15 pulses of
 //       TERASE cycles (cell 1 cleared, cell 2 untouched)
 //   T5b PROG / ERASE with pulse_num=0 or pulse_width=0 are ignored (no pulse,
 //       not busy)
-//   T5c pulse_num and pulse_width are latched at command accept (changing
-//       them later has no effect)
+//   T5c pulse_num and pulse_width are latched at command accept (another PROG
+//       frame with other values, received while busy, has no effect)
 //   Every PROG / ERASE pulse of the run is checked against the pulse_width
 //   value latched at its accept.
-//   T6  frame with non-zero reserved bits is rejected
+//   T6  READ frame with non-zero reserved bits is rejected
 //   T7  HIZ frame does nothing
 //   T8  INF (Rev 8 schedule, NEMO CS-IMC Architecture Brief Rev. 1.0 §6 with
 //       MSB-first bit order, pipelined bit-steps): start frame + 256 pixel
@@ -114,8 +114,8 @@ module nemo_top_wrapper_tb;
     logic        sclk = 0, mosi = 0, csn = 1;
     logic        miso, irq, piso_out, dft0_buff, dft1_buff;
     logic        scan_en = 0;
-    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd1;   // external PROG/ERASE pulse count
-    // external PROG/ERASE pulse width (pad, clk cycles).  The testbench uses
+    logic [PULSE_NUM_WIDTH-1:0] pulse_num = 8'd1;   // PROG/ERASE pulse count for the next frame
+    // PROG/ERASE pulse width for the next frame (clk cycles).  The testbench uses
     // TPROG for PROG and TERASE for ERASE (non-default values on purpose).
     localparam int TPROG  = 5;
     localparam int TERASE = 3;
@@ -144,7 +144,7 @@ module nemo_top_wrapper_tb;
         .OP_DONE_TIMEOUT (OP_DONE_TO),
         .COLLECT_TIMEOUT (COLLECT_TO)
     ) dut (
-        .clk(clk), .rst_n(rst_n), .pulse_num(pulse_num), .pulse_width(pulse_width),
+        .clk(clk), .rst_n(rst_n),
         .sclk(sclk), .mosi(mosi), .miso(miso), .csn(csn),
         .irq(irq), .scan_en(scan_en), .piso_out(piso_out),
         .dft0_buff(dft0_buff), .dft1_buff(dft1_buff),
@@ -443,7 +443,7 @@ module nemo_top_wrapper_tb;
     logic [OUTPUT_BITS-1:0] piso_bits;
 
     always @(posedge clk) begin
-        if (dut.u_ann_controller.accept) exp_pw <= pulse_width;   // pad value latched with the command
+        if (dut.u_ann_controller.accept) exp_pw <= pulse_width;   // value sent in the accepted frame
         cyc++;
         // pulse-shape monitor: a run of one active code is one pulse
         if (pulses !== mon_q) begin
@@ -758,14 +758,14 @@ module nemo_top_wrapper_tb;
         prog_sel_err = 0;
         ops0 = ops_done;
         pulse_num = 8'd10; pulse_width = 8'(TPROG);
-        spi_send(build_host_ann_word(8'h00, a1), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a1), CMD_PROG);
         wait_op_done("PROG #1", ops0);
         watch_prog = 0;
         check(host_frames - frames0 == 1, "exactly one host frame received");
         check(ctrl_beats  - beats0  == 1, "exactly one controller beat (no repeats)");
         check(prog_pulses - pp0 == 10,    $sformatf("%0d PROG pulses (pulse_num = 10)", prog_pulses - pp0));
         check(prog_cyc - p0 == 10 * TPROG && pw_err == 0,
-              $sformatf("each PROG pulse %0d cycles = pulse_width pad (%0d PROG cycles)", TPROG, prog_cyc - p0));
+              $sformatf("each PROG pulse %0d cycles = pulse_width field (%0d PROG cycles)", TPROG, prog_cyc - p0));
         check(gap_err == 0,               $sformatf("%0d HIZ cycle(s) between PROG pulses", PULSE_GAP));
         check(read_cyc == r0,             "no READ pulses: PROG has no verify step");
         check(prog_sel_err == 0,          "during PROG only sel_WL[255] (SA15 ROW15) and sel_BL[255] (PE3 COL63)");
@@ -778,7 +778,7 @@ module nemo_top_wrapper_tb;
         prog_sel_err = 0;
         ops0 = ops_done;
         pulse_num = 8'd3;
-        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_PROG);
         wait_op_done("PROG #2", ops0);
         watch_prog = 0;
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
@@ -824,12 +824,12 @@ module nemo_top_wrapper_tb;
         beats0 = ctrl_beats; e0 = erase_cyc; ep0 = erase_pulses; pw_err = 0; gap_err = 0;
         ops0 = ops_done;
         pulse_num = 8'd15; pulse_width = 8'(TERASE);
-        spi_send(build_host_ann_word(8'h00, a1), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a1), CMD_ERASE);
         wait_op_done("ERASE", ops0);
         check(ctrl_beats - beats0 == 1,   "exactly one controller beat");
         check(erase_pulses - ep0 == 15,   $sformatf("%0d ERASE pulses (pulse_num = 15)", erase_pulses - ep0));
         check(erase_cyc - e0 == 15 * TERASE && pw_err == 0 && gap_err == 0,
-              $sformatf("each ERASE pulse %0d cycles = pulse_width pad, %0d-cycle gaps", TERASE, PULSE_GAP));
+              $sformatf("each ERASE pulse %0d cycles = pulse_width field, %0d-cycle gaps", TERASE, PULSE_GAP));
         check(yf_cell[a1] == 4'h0,           "erased cell = 0");
         check(yf_cell[a2] == 4'h3,           "other cell untouched (0x3)");
 
@@ -837,11 +837,11 @@ module nemo_top_wrapper_tb;
         $display("\n[T5b] PROG / ERASE with pulse_num = 0 or pulse_width = 0 are ignored");
         beats0 = ctrl_beats; ops0 = ops_done; p0 = prog_cyc; e0 = erase_cyc; busy_seen = 0;
         pulse_num = 8'd0; pulse_width = 8'(TPROG);
-        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
-        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_ERASE);
         pulse_num = 8'd2; pulse_width = 8'd0;
-        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
-        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_ERASE);
         idle_cycles(100);
         check(ctrl_beats - beats0 == 4,   "all 4 frames reached the controller");
         check(ops_done == ops0 && busy_seen == 0, "controller never left idle");
@@ -850,38 +850,41 @@ module nemo_top_wrapper_tb;
 
         //---------------------------------------------------------------- T5c
         $display("\n[T5c] pulse_num and pulse_width are latched when the PROG is accepted");
-        ops0 = ops_done; pp0 = prog_pulses; p0 = prog_cyc; pw_err = 0;
-        pulse_num = 8'd2; pulse_width = 8'd7;
+        ops0 = ops_done; pp0 = prog_pulses; p0 = prog_cyc; pw_err = 0; beats0 = ctrl_beats;
+        // 2 x 255 cycles is longer than one SPI frame (~380 clk), so the second
+        // frame replaces the host word while the first PROG is still running
+        pulse_num = 8'd2; pulse_width = 8'd255;
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_PROG);
         fork
-            spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+            spi_send(build_host_pulse_word(8'd9, 8'd1, a2), CMD_PROG);
             begin
-                wait (dut.ctrl_busy === 1'b1);
-                pulse_num = 8'd9;            // changed after accept: must not matter
-                pulse_width = 8'd1;
+                wait (ctrl_beats - beats0 == 2);
+                check(dut.ctrl_busy === 1'b1 && dut.host_pulse_num === 8'd9 && dut.host_pulse_width === 8'd1,
+                      "second PROG frame (9 pulses x 1) arrived while the first was running");
             end
         join
-        wait_op_done("PROG with pulse_num / pulse_width changed while busy", ops0);
+        wait_op_done("PROG with another PROG frame received while busy", ops0);
         check(prog_pulses - pp0 == 2,     $sformatf("%0d PROG pulses (latched value 2)", prog_pulses - pp0));
-        check(prog_cyc - p0 == 2 * 7 && pw_err == 0,
-              $sformatf("%0d PROG cycles = 2 pulses x 7 (latched pulse_width)", prog_cyc - p0));
+        check(prog_cyc - p0 == 2 * 255 && pw_err == 0,
+              $sformatf("%0d PROG cycles = 2 pulses x 255 (latched pulse_width)", prog_cyc - p0));
         pulse_width = 8'(TPROG);
         check(yf_cell[a2] == 4'h5,        $sformatf("cell = 0x%0h (expected 0x5)", yf_cell[a2]));
         // restore cell 2 to 0x3 for the later tests
         ops0 = ops_done;
         pulse_num = 8'd2; pulse_width = 8'(TERASE);
-        spi_send(build_host_ann_word(8'h00, a2), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_ERASE);
         wait_op_done("ERASE 2 pulses", ops0);
         pulse_width = 8'(TPROG);
         check(yf_cell[a2] == 4'h3,        "2 ERASE pulses: cell back to 0x3");
 
         //---------------------------------------------------------------- T6
-        $display("\n[T6] PROG frame with reserved bits != 0 is rejected");
-        beats0 = ctrl_beats; frames0 = host_frames; p0 = prog_cyc;
-        spi_send(build_host_ann_word(8'h05, a2) | 32'h0000_0001, CMD_PROG);
+        $display("\n[T6] READ frame with reserved bits != 0 is rejected");
+        beats0 = ctrl_beats; frames0 = host_frames; r0 = read_cyc;
+        spi_send(build_host_ann_word(8'h05, a2) | 32'h0000_0001, CMD_READ);
         idle_cycles(200);
         check(host_frames - frames0 == 1, "frame received by SPI slave");
         check(ctrl_beats - beats0 == 0,   "no controller beat (parallel_interface valid = 0)");
-        check(!dut.ctrl_busy && prog_cyc == p0, "no PROG activity");
+        check(!dut.ctrl_busy && read_cyc == r0, "no READ activity");
         check(yf_cell[a2] == 4'h3,           "cell unchanged");
 
         //---------------------------------------------------------------- T7
@@ -988,7 +991,7 @@ module nemo_top_wrapper_tb;
         check(host_frames == frames0 && ctrl_beats == beats0, "aborted frame produced no beat");
         ops0 = ops_done;
         pulse_num = 8'd6;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_PROG);
         wait_op_done("PROG after abort", ops0);
         check(host_frames - frames0 == 1 && ctrl_beats - beats0 == 1,
               "next frame received as exactly one beat (bit counter realigned)");
@@ -1000,7 +1003,7 @@ module nemo_top_wrapper_tb;
         // cell 2 holds 0x3; 6 more pulses -> 0x9, verified by READ-compare
         ops0 = ops_done; r0 = read_cyc;
         pulse_num = 8'd6;
-        spi_send(build_host_ann_word(8'h00, a2), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a2), CMD_PROG);
         wait_op_done("PROG 6 pulses", ops0);
         check(read_cyc == r0, "PROG did not read the cell (no verify step)");
         ops0 = ops_done;
@@ -1026,7 +1029,7 @@ module nemo_top_wrapper_tb;
         stuck_en = 1;
         ops0 = ops_done; e0 = erase_cyc; pp0 = prog_pulses;
         pulse_num = 8'd7;
-        spi_send(build_host_ann_word(8'h00, a_stuck), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a_stuck), CMD_PROG);
         wait_op_done("PROG on stuck cell", ops0);
         check(prog_pulses - pp0 == 7 && erase_cyc == e0, "stuck cell: 7 PROG pulses, no ERASE, no retry");
         ops0 = ops_done;
@@ -1043,7 +1046,7 @@ module nemo_top_wrapper_tb;
         ops0 = ops_done;
         pulse_num = 8'd6;
         fork
-            spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
+            spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_PROG);
             begin
                 wait (dut.ctrl_busy === 1'b1);
                 idle_cycles(3);
@@ -1065,11 +1068,11 @@ module nemo_top_wrapper_tb;
         // the interrupted PROG may have applied some pulses: erase fully, then program 12
         ops0 = ops_done;
         pulse_num = 8'd15;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_ERASE);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_ERASE);
         wait_op_done("ERASE after reset", ops0);
         ops0 = ops_done;
         pulse_num = 8'd12;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_PROG);
         wait_op_done("PROG after reset", ops0);
         check(yf_cell[a3] == 4'hC, "ERASE + PROG(12) after reset works (cell = 0xC)");
 
@@ -1097,7 +1100,7 @@ module nemo_top_wrapper_tb;
         op_done_en = 0;
         ops0 = ops_done; p0 = prog_cyc;
         pulse_num = 8'd1;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_PROG);
         wait_op_done("PROG without op_done (must terminate)", ops0);
         check(dut.ctrl_op_timeout === 1'b1, "controller op_timeout set");
         check(prog_cyc == p0, "no PROG pulses applied (stuck before PE_PULSE)");
@@ -1105,7 +1108,7 @@ module nemo_top_wrapper_tb;
         check(miso_rx[2:1] === 2'b10, $sformatf("MISO error=1 busy=0 (got %02b)", miso_rx[2:1]));
         op_done_en = 1;
         ops0 = ops_done;
-        spi_send(build_host_ann_word(8'h00, a3), CMD_PROG);
+        spi_send(build_host_pulse_word(pulse_num, pulse_width, a3), CMD_PROG);
         wait_op_done("PROG after op_done restored", ops0);
         check(!dut.ctrl_op_timeout && yf_cell[a3] == 4'hD, "next PROG (1 pulse) works and clears the error (0xC -> 0xD)");
         op_done_en = 0;

@@ -33,9 +33,9 @@ Commands:
 | `CMD_ERASE` | `011` | Erase a weight at an address (`pulse_num` ERASE pulses of `pulse_width` cycles) |
 | `CMD_INF`   | `100` | Collect the 256-entry input vector, run the bit-serial inference (16 column positions × 8 planes, MSB first) |
 
-`PROG` and `ERASE` take the pulse count and the pulse width from two external
-inputs (pad / FPGA), both latched when the command is accepted:
-`pulse_num[7:0]` (1..255 pulses) and `pulse_width[7:0]` (1..255 clk cycles per
+`PROG` and `ERASE` take the pulse count and the pulse width from their own host
+frame, both latched when the command is accepted: `host_data[31:24]` =
+`pulse_num[7:0]` (1..255 pulses) and `host_data[7:0]` = `pulse_width[7:0]` (1..255 clk cycles per
 pulse, shared by PROG and ERASE; 25.5 µs at 10 MHz). `pulse_num = 0` or
 `pulse_width = 0` means the command is ignored (no pulse, never busy). Both
 run one shared sub-FSM (`PE_HIZ → PE_SELECT → PE_PULSE → PE_WAIT_ACK →
@@ -213,13 +213,14 @@ Architecture (from `ann_arch_pkg`, matches `nemo_top_wrapper.sv` and the
 | `INPUT_VECTOR_LEN` / `BUFFER_SIZE` | 256 | Input-buffer depth = bit-serial lanes (entry i → SA i/16, row i%16) |
 
 Host word (32 bits): `[31:24]` data byte, `[23:8]` packed
-address, `[7:0]` reserved (must be 0). The SPI frame adds `cmd[2:0]` below it.
+address, `[7:0]` reserved (must be 0). In PROG / ERASE frames `[31:24]` is
+`pulse_num` and `[7:0]` is `pulse_width`. The SPI frame adds `cmd[2:0]` below it.
 
 Controller (`controller_pkg` / `ann_controller` parameters). `TINF`,
 `PULSE_GAP` and the watchdog timeouts are
 exposed as `nemo_top_wrapper` parameters and passed to `ann_controller`. The
-PROG/ERASE pulse count and pulse width are not parameters: they are the
-external inputs `pulse_num[7:0]` (`PULSE_NUM_WIDTH = 8`; 1..255 pulses) and
+PROG/ERASE pulse count and pulse width are not parameters: they are fields of
+the PROG / ERASE host frame, `pulse_num[7:0]` (`PULSE_NUM_WIDTH = 8`; 1..255 pulses) and
 `pulse_width[7:0]` (`PULSE_WIDTH_WIDTH = 8`; 1..255 clk cycles), 0 = command
 ignored. (The `TPROG` / `TERASE` parameters, placeholders 5 / 2, were removed
 on 2026-12-15.)
