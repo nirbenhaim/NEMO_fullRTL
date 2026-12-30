@@ -78,7 +78,7 @@ add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {PISO ru
 add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {PISO bit counter} -radix unsigned /full_chip_modes_tb/dut/u_wrapper/piso_cnt
 add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {bits seen on piso_out} -radix hexadecimal /full_chip_modes_tb/piso_cap
 TreeUpdate [SetDefaultTree]
-WaveRestoreCursors {{last_pixel_accept} {41681 ns} 1} {{abort} {10527451 ns} 1} {{pixel255_frame} {11500375 ns} 1} {{last_pixel_accept} {11503911 ns} 1} {{readback} {11507045 ns} 1} {{piso_start} {11506761 ns} 1} {{readback_done} {11754045 ns} 1}
+WaveRestoreCursors {{last_pixel_accept} {41681 ns} 1} {{abort} {10527451 ns} 1} {{pixel255_frame} {11500375 ns} 1} {{last_pixel_accept} {11503911 ns} 1} {{readback} {11507045 ns} 1} {{piso_start} {11506751 ns} 1} {{readback_done} {11754045 ns} 1}
 configure wave -namecolwidth 300 -valuecolwidth 160 -justifyvalue left -signalnamewidth 0
 configure wave -snapdistance 10 -datasetprefix 0 -rowmargin 4 -childrowmargin 2 -timelineunits ns
 WaveRestoreZoom {10527351 ns} {10527551 ns}

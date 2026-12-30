@@ -1,6 +1,6 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=piso" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\piso.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\piso_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 18:33:01 on Dec 30,2026
+# Start time: 23:01:11 on Dec 30,2026
 # ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
@@ -51,7 +51,7 @@
 # CHECK PASS [piso | INF set B, PISO stream of the result] pulses = INF for 288 cycles without a gap (expected 288)
 # CHECK PASS [piso | INF set B, PISO stream of the result] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
 # CHECK PASS [piso | INF set B, PISO stream of the result] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-# CHECK PASS [piso | INF set B, PISO stream of the result] all 16 trees: out_valid one cycle after start
+# CHECK PASS [piso | INF set B, PISO stream of the result] all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
 # CHECK PASS [piso | INF set B, PISO stream of the result] all 16 chains: act_valid one cycle after act_start
 # CHECK PASS [piso | INF set B, PISO stream of the result] output buffer holds 16 columns, result_valid = 1
 # CHECK PASS [piso | INF set B, PISO stream of the result] irq rose once at the end
@@ -60,12 +60,12 @@
 # MARK readback 979615000
 # CHECK PASS [piso | INF set B, PISO stream of the result] 256 results read over MISO (65 frames) = output buffer (0 differ)
 # CHECK PASS [piso | INF set B, PISO stream of the result] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
-# MARK piso_start 979331000
-# ZOOM 979131000 980331000
+# MARK piso_start 979321000
+# ZOOM 979121000 980321000
 # MARK readback_done 1226615000
 # SECTION piso | done
 # RESULT piso PASS 11/11
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
 #    Time: 1226805 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 18:33:03 on Dec 30,2026, Elapsed time: 0:00:02
+# End time: 23:01:13 on Dec 30,2026, Elapsed time: 0:00:02
 # Errors: 0, Warnings: 0

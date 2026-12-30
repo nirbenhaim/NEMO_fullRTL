@@ -1,10 +1,7 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=bad_frames" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\bad_frames.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\bad_frames_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 18:34:32 on Dec 30,2026
-# ** Note: (vsim-3813) Design is being optimized due to module recompilation...
-# ** Warning: (vopt-10908) Some optimizations are turned off because the +acc switch is in effect.
-# ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
-# ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=1.
+# Start time: 23:01:36 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
 # //
@@ -96,7 +93,7 @@
 # CHECK PASS [bad_frames | A good READ afterwards works] MISO answer: match = 1, addr = 0x4947, data = 6, read_valid = 1
 # SECTION bad_frames | done
 # RESULT bad_frames PASS 31/31
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(984)
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
 #    Time: 82195 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 18:34:34 on Dec 30,2026, Elapsed time: 0:00:02
-# Errors: 0, Warnings: 1
+# End time: 23:01:37 on Dec 30,2026, Elapsed time: 0:00:01
+# Errors: 0, Warnings: 0

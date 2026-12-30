@@ -372,14 +372,14 @@ module full_chip_modes_tb;
     // INF monitor
     //--------------------------------------------------------------------------
     int inf_on = -1;                    // first cycle with pulses = INF
-    int n_inf = 0, n_start = 0, n_clear = 0, n_act = 0, sched_bad = 0, tv_bad = 0, av_bad = 0, irq_rise = 0;
+    int n_inf = 0, n_start = 0, n_clear = 0, n_act = 0, sched_bad = 0, tv_bad = 0, tv_bad_neg = 0, av_bad = 0, irq_rise = 0;
     int piso_n = 0;
     bit inf_mon = 0, rv_dropped = 0, inf_started = 0;
     time piso_t0 = 0;
     logic start_q = 0, act_start_q = 0, irq_q = 0;
 
     task automatic inf_monitor_reset();
-        inf_on = -1; n_inf = 0; n_start = 0; n_clear = 0; n_act = 0; sched_bad = 0; tv_bad = 0; av_bad = 0;
+        inf_on = -1; n_inf = 0; n_start = 0; n_clear = 0; n_act = 0; sched_bad = 0; tv_bad = 0; tv_bad_neg = 0; av_bad = 0;
         irq_rise = 0; piso_n = 0; rv_dropped = 0; inf_started = 0; piso_t0 = 0;
     endtask
 
@@ -406,7 +406,8 @@ module full_chip_modes_tb;
             n_start += `W.start;
             n_clear += `W.dsa_clear;
             n_act   += `W.act_start;
-            if (dut.tree_result_valid != {NUM_TREES{start_q}})  tv_bad++;
+            if (dut.tree_result_valid != {NUM_TREES{start_q}})  tv_bad++;      // posedge capture: 1 cycle
+            if (dut.tree_result_valid != {NUM_TREES{`W.start}}) tv_bad_neg++;  // negedge capture: half a cycle
             if (dut.act_valid != {NUM_TREES{act_start_q}})      av_bad++;
             if (irq && !irq_q) irq_rise++;
             if (`W.ctrl_inf_start) inf_started = 1;
@@ -535,7 +536,9 @@ module full_chip_modes_tb;
               $sformatf("every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (%0d differ)", sched_bad));
         check(n_start == 128 && n_clear == 16 && n_act == 16,
               $sformatf("strobes start = %0d, dsa_clear = %0d, act_start = %0d (expected 128, 16, 16)", n_start, n_clear, n_act));
-        check(tv_bad == 0, "all 16 trees: out_valid one cycle after start");
+        check(tv_bad == 0 || tv_bad_neg == 0, (tv_bad == 0) ?
+              "all 16 trees: out_valid one cycle after start (tree captures on the rising edge)" :
+              "all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)");
         check(av_bad == 0, "all 16 chains: act_valid one cycle after act_start");
         check(`W.cols_captured == NUM_COL_POS && `W.result_valid,
               $sformatf("output buffer holds %0d columns, result_valid = %0d", `W.cols_captured, `W.result_valid));

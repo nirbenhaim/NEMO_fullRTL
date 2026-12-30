@@ -80,7 +80,7 @@ TEST inf: PASS 12/12   INF with weight set A and pixel p = p; all 256 outputs, S
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -98,7 +98,7 @@ TEST inf_random: PASS 11/11   INF with random sparse weights and 4-bit pixels, A
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -115,7 +115,7 @@ TEST piso: PASS 11/11   INF set B, wave zoomed on the PISO stream of the result
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -168,7 +168,7 @@ TEST timeout_collect: PASS 18/18   host stops after 10 pixels: collection watchd
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -269,7 +269,7 @@ TEST reset_mid: PASS 24/24   rst_n during a PROG pulse train and during INF comp
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -365,7 +365,7 @@ TEST inf_extremes: PASS 36/36   INF with all weights 15 / pixels 255, and all-ze
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -378,7 +378,7 @@ TEST inf_extremes: PASS 36/36   INF with all weights 15 / pixels 255, and all-ze
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -391,7 +391,7 @@ TEST inf_extremes: PASS 36/36   INF with all weights 15 / pixels 255, and all-ze
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -443,7 +443,7 @@ TEST full_flow: PASS 56/56   PROG -> READ -> ERASE -> READ -> INF -> INF in one 
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -457,7 +457,7 @@ TEST full_flow: PASS 56/56   PROG -> READ -> ERASE -> READ -> INF -> INF in one 
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -481,7 +481,7 @@ TEST random: PASS 37/37   40 random PROG / ERASE / READ on random cells and 3 ra
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -493,7 +493,7 @@ TEST random: PASS 37/37   40 random PROG / ERASE / READ on random cells and 3 ra
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end
@@ -505,7 +505,7 @@ TEST random: PASS 37/37   40 random PROG / ERASE / READ on random cells and 3 ra
     PASS  pulses = INF for 288 cycles without a gap (expected 288)
     PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
     PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
-    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
     PASS  all 16 chains: act_valid one cycle after act_start
     PASS  output buffer holds 16 columns, result_valid = 1
     PASS  irq rose once at the end

@@ -1,6 +1,6 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=op_done_high" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\op_done_high.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\op_done_high_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 18:33:29 on Dec 30,2026
+# Start time: 23:01:45 on Dec 30,2026
 # ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
@@ -65,7 +65,7 @@
 # CHECK PASS [op_done_high | PROG with op_done held high] no op_done timeout
 # SECTION op_done_high | done
 # RESULT op_done_high PASS 12/12
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
 #    Time: 8225 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 18:33:29 on Dec 30,2026, Elapsed time: 0:00:00
+# End time: 23:01:45 on Dec 30,2026, Elapsed time: 0:00:00
 # Errors: 0, Warnings: 0
