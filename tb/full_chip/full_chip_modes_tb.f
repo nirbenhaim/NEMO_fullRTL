@@ -1,0 +1,7 @@
+-f nemo_top_wrapper.f
+"ann-accelerator-controller/rtl/Digital RTL/antenna_sim_stub.sv"
+"ann-accelerator-controller/rtl/Digital RTL/addr_tree_Nir_flow.sv"
+"ann-accelerator-controller/rtl/Digital RTL/dsa.sv"
+"ann-accelerator-controller/rtl/Digital RTL/act_sat.sv"
+tb/timing_doc/full_chip_models.sv
+tb/full_chip/full_chip_modes_tb.sv

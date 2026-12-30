@@ -1,0 +1,3 @@
+# The saved results of the per-mode runs are kept in git so they can be
+# viewed without running the simulation (the top-level .gitignore drops *.wlf)
+!*.wlf
