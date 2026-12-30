@@ -168,8 +168,8 @@ module addr_tree_Nir_flow #(
     end
 
     // ---- the only register stage: final sum + valid ----
-    always_ff @(posedge clk or negedge rst_n) begin      // capture on rising edge
-//  always_ff @(negedge clk or negedge rst_n) begin      // capture on falling edge: swap the comment with the line above
+   // always_ff @(posedge clk or negedge rst_n) begin      // capture on rising edge
+    always_ff @(negedge clk or negedge rst_n) begin      // capture on falling edge: swap the comment with the line above
         if (!rst_n) begin
             sum       <= '0;
             out_valid <= 1'b0;
