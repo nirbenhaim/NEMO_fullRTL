@@ -1,0 +1,93 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=reset_mid" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\reset_mid.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\reset_mid_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:33:25 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE reset_mid
+# MARK reset_done 145000
+# SECTION reset_mid | Reset during a PROG pulse train (5 x 100 cycles)
+# ZOOM 4945000 6545000
+# MARK reset_low 5950000
+# MARK reset_high 6000000
+# CHECK PASS [reset_mid | Reset during a PROG pulse train (5 x 100 cycles)] after reset: mode HIZ, selectors 0
+# CHECK PASS [reset_mid | Reset during a PROG pulse train (5 x 100 cycles)] after reset: controller idle, no error
+# CHECK PASS [reset_mid | Reset during a PROG pulse train (5 x 100 cycles)] no pulse after the reset (3 pulses in total)
+# CHECK PASS [reset_mid | Reset during a PROG pulse train (5 x 100 cycles)] cell kept the 3 steps applied before the reset (weight 3)
+# SECTION reset_mid | READ after the reset returns the weight left in the cell
+# MARK READ_accept_exp3 9781000
+# CHECK PASS [reset_mid | READ after the reset returns the weight left in the cell] read_done pulsed 1 time(s) (expected 1)
+# CHECK PASS [reset_mid | READ after the reset returns the weight left in the cell] mode READ on the pins for 4 cycles
+# CHECK PASS [reset_mid | READ after the reset returns the weight left in the cell] read_data = 3 = weight of cell PE 1, SA 2, ROW 5, COL 7
+# CHECK PASS [reset_mid | READ after the reset returns the weight left in the cell] read_match = 1 (expected weight 3)
+# CHECK PASS [reset_mid | READ after the reset returns the weight left in the cell] MISO answer: match = 1, addr = 0x4947, data = 3, read_valid = 1
+# SECTION reset_mid | Reset during INF compute
+# MARK pixel255_frame 986925000
+# MARK reset_low 991720000
+# MARK reset_high 991770000
+# CHECK PASS [reset_mid | Reset during INF compute] after reset: mode HIZ, all selectors 0
+# CHECK PASS [reset_mid | Reset during INF compute] after reset: controller idle, no strobe
+# CHECK PASS [reset_mid | Reset during INF compute] after reset: no columns stored, result_valid = 0, irq = 0
+# CHECK PASS [reset_mid | Reset during INF compute] after reset: all 16 accumulators and activations 0
+# SECTION reset_mid | A full INF after the reset is correct
+# MARK pixel255_frame 1965015000
+# MARK last_pixel_accept 1968551000
+# CHECK PASS [reset_mid | A full INF after the reset is correct] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [reset_mid | A full INF after the reset is correct] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [reset_mid | A full INF after the reset is correct] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [reset_mid | A full INF after the reset is correct] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [reset_mid | A full INF after the reset is correct] all 16 trees: out_valid one cycle after start
+# CHECK PASS [reset_mid | A full INF after the reset is correct] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [reset_mid | A full INF after the reset is correct] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [reset_mid | A full INF after the reset is correct] irq rose once at the end
+# CHECK PASS [reset_mid | A full INF after the reset is correct] all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+# INFO [reset_mid | A full INF after the reset is correct] out[64..79] = 64 65 66 67 68 69 70 182 72 73 74 75 76 77 78 79
+# MARK readback 1971685000
+# CHECK PASS [reset_mid | A full INF after the reset is correct] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [reset_mid | A full INF after the reset is correct] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 1971401000
+# MARK readback_done 2218685000
+# SECTION reset_mid | done
+# RESULT reset_mid PASS 24/24
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+#    Time: 2218875 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:33:28 on Dec 30,2026, Elapsed time: 0:00:03
+# Errors: 0, Warnings: 0

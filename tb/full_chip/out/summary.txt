@@ -1,5 +1,514 @@
-RESULT prog PASS 10/10
-RESULT erase PASS 10/10
-RESULT read PASS 8/8
-RESULT inf PASS 10/10
-RESULT inf_random PASS 10/10
+Whole-chip tests (tb/full_chip). One simulation per test; every check below is
+tagged with its test and step. Waveform of a test:
+    vsim -view tb/full_chip/out/<test>.wlf -do tb/full_chip/out/wave_<test>.do
+
+test             result  checks   what it does
+---------------  ------  -------  ------------------------------------------------------------
+prog             PASS     10/10   [Modes] PROG of one cell: 3 pulses x 5 cycles, weight 0 -> 3
+erase            PASS     10/10   [Modes] ERASE of the same cell: 2 pulses x 2 cycles, weight 3 -> 1
+read             PASS     10/10   [Modes] READ with expected weight 1 (match) and 2 (mismatch), answer over MISO
+inf              PASS     12/12   [Modes] INF with weight set A and pixel p = p; all 256 outputs, SPI readback, PISO
+inf_random       PASS     11/11   [Modes] INF with random sparse weights and 4-bit pixels, ADC clipping
+piso             PASS     11/11   [Modes] INF set B, wave zoomed on the PISO stream of the result
+timeout_op_done  PASS     19/19   [Errors] op_done never comes: watchdog after 4096 cycles in PROG set-up, PROG ack and READ
+timeout_collect  PASS     18/18   [Errors] host stops after 10 pixels: collection watchdog after 2^20 cycles, then a good INF
+bad_frames       PASS     31/31   [Errors] frames the chip must drop: reserved bits set, pulse_num / pulse_width = 0, HIZ
+busy_frame       PASS     16/16   [Errors] a PROG and a READ arrive while a long PROG runs: both ignored
+reset_mid        PASS     24/24   [Errors] rst_n during a PROG pulse train and during INF compute, then normal operation
+op_done_high     PASS     12/12   [Errors] op_done stuck high (open question O1): READ lasts 1 cycle, PROG unaffected
+saturation       PASS     50/50   [Edges] weight saturation at 15 and 0, pulse_width 1 and 255, pulse_num 255
+inf_extremes     PASS     36/36   [Edges] INF with all weights 15 / pixels 255, and all-zero inputs
+full_flow        PASS     56/56   [Flow] PROG -> READ -> ERASE -> READ -> INF -> INF in one run: state, result_valid, irq
+random           PASS     37/37   [Flow] 40 random PROG / ERASE / READ on random cells and 3 random INFs (seed)
+total            PASS    363/363
+
+====================================================================================================
+TEST prog: PASS 10/10   PROG of one cell: 3 pulses x 5 cycles, weight 0 -> 3
+  log: tb/full_chip/out/prog_log.txt   waveform: tb/full_chip/out/prog.wlf
+====================================================================================================
+  Step 1: PROG 3 pulses x 5 cycles, cell 0 -> 3
+    PASS  frame decoded: pulse_num = 3, pulse_width = 5
+    PASS  3 pulses on `pulses` (expected 3)
+    PASS  every pulse is 5 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (15 of 15)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 3 (expected 3)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+
+====================================================================================================
+TEST erase: PASS 10/10   ERASE of the same cell: 2 pulses x 2 cycles, weight 3 -> 1
+  log: tb/full_chip/out/erase_log.txt   waveform: tb/full_chip/out/erase.wlf
+====================================================================================================
+  Step 1: ERASE 2 pulses x 2 cycles, cell 3 -> 1
+    PASS  frame decoded: pulse_num = 2, pulse_width = 2
+    PASS  2 pulses on `pulses` (expected 2)
+    PASS  every pulse is 2 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (4 of 4)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 3 -> 1 (expected 1)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+
+====================================================================================================
+TEST read: PASS 10/10   READ with expected weight 1 (match) and 2 (mismatch), answer over MISO
+  log: tb/full_chip/out/read_log.txt   waveform: tb/full_chip/out/read.wlf
+====================================================================================================
+  Step 1: READ cell = 1, expected 1 (match)
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 1 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 1)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 1, read_valid = 1
+  Step 2: READ cell = 1, expected 2 (mismatch)
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 1 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 0 (expected weight 2)
+    PASS  MISO answer: match = 0, addr = 0x4947, data = 1, read_valid = 1
+
+====================================================================================================
+TEST inf: PASS 12/12   INF with weight set A and pixel p = p; all 256 outputs, SPI readback, PISO
+  log: tb/full_chip/out/inf_log.txt   waveform: tb/full_chip/out/inf.wlf
+====================================================================================================
+  Step 1: INF set A, pixel p = p
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  output 71 = 108 (71 + pixel 37 = 108)
+
+====================================================================================================
+TEST inf_random: PASS 11/11   INF with random sparse weights and 4-bit pixels, ADC clipping
+  log: tb/full_chip/out/inf_random_log.txt   waveform: tb/full_chip/out/inf_random.wlf
+====================================================================================================
+  Step 1: INF set B: random weights and 4-bit pixels
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 149 at 255, 6 at 0; 128 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+
+====================================================================================================
+TEST piso: PASS 11/11   INF set B, wave zoomed on the PISO stream of the result
+  log: tb/full_chip/out/piso_log.txt   waveform: tb/full_chip/out/piso.wlf
+====================================================================================================
+  Step 1: INF set B, PISO stream of the result
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 149 at 255, 6 at 0; 128 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+
+====================================================================================================
+TEST timeout_op_done: PASS 19/19   op_done never comes: watchdog after 4096 cycles in PROG set-up, PROG ack and READ
+  log: tb/full_chip/out/timeout_op_done_log.txt   waveform: tb/full_chip/out/timeout_op_done.wlf
+====================================================================================================
+  Step 1: PROG, op_done never comes (set-up wait)
+    PASS  controller gave up 4098 cycles after the accept (watchdog 4096)
+    PASS  no PROG pulse on the pins (0 cycles)
+    PASS  cell unchanged (weight 5)
+    PASS  error flag (op_timeout) set
+    PASS  back to idle, selectors released, mode HIZ
+  Step 2: MISO status shows the error
+    PASS  status bit 2 (error) = 1 in the next MISO frame
+  Step 3: PROG, set-up answered but ack never comes
+    PASS  the 3 pulses were applied (3)
+    PASS  cell 5 -> 8 (expected 8)
+    PASS  controller gave up 4096 cycles after the last pulse (watchdog 4096)
+    PASS  error flag set
+  Step 4: READ, op_done never comes
+    PASS  mode READ held 4096 cycles, then aborted (watchdog 4096)
+    PASS  no read_done (0)
+    PASS  error flag set
+  Step 5: A normal READ afterwards clears the error
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 8 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 8)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 8, read_valid = 1
+    PASS  error flag cleared by the accepted READ
+
+====================================================================================================
+TEST timeout_collect: PASS 18/18   host stops after 10 pixels: collection watchdog after 2^20 cycles, then a good INF
+  log: tb/full_chip/out/timeout_collect_log.txt   waveform: tb/full_chip/out/timeout_collect.wlf
+====================================================================================================
+  Step 1: INF: host stops after 10 pixels
+    PASS  11 frames accepted (start + 10 pixels)
+    PASS  controller gave up 1048577 cycles after the 10th pixel (watchdog 1048576)
+    PASS  no INF cycle on the pins (0)
+    PASS  error flag set
+    PASS  no result: result_valid = 0, irq = 0
+    PASS  back to idle
+  Step 2: A full INF afterwards starts from pixel 0
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  output 71 = 108, error flag cleared
+
+====================================================================================================
+TEST bad_frames: PASS 31/31   frames the chip must drop: reserved bits set, pulse_num / pulse_width = 0, HIZ
+  log: tb/full_chip/out/bad_frames_log.txt   waveform: tb/full_chip/out/bad_frames.wlf
+====================================================================================================
+  Step 1: READ with reserved bits = 0x55
+    PASS  frame received (host_valid)
+    PASS  parallel interface  drops the word (ctrl_valid 0)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 2: INF start with reserved bits = 0x01
+    PASS  frame received (host_valid)
+    PASS  parallel interface  drops the word (ctrl_valid 0)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 3: PROG with pulse_num = 0
+    PASS  frame received (host_valid)
+    PASS  parallel interface passes the word (ctrl_valid 1)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 4: PROG with pulse_width = 0
+    PASS  frame received (host_valid)
+    PASS  parallel interface passes the word (ctrl_valid 1)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 5: ERASE with pulse_num = 0
+    PASS  frame received (host_valid)
+    PASS  parallel interface passes the word (ctrl_valid 1)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 6: HIZ frame
+    PASS  frame received (host_valid)
+    PASS  parallel interface  drops the word (ctrl_valid 0)
+    PASS  controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+    PASS  cell unchanged (weight 6)
+  Step 7: Ignored pulse_num = 0 frame vs a pending error flag
+    PASS  error flag set by a READ without op_done
+    PASS  current RTL: the ignored frame still clears the error flag (accept is asserted for pulse_num = 0)
+  Step 8: A good READ afterwards works
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 6 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 6)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 6, read_valid = 1
+
+====================================================================================================
+TEST busy_frame: PASS 16/16   a PROG and a READ arrive while a long PROG runs: both ignored
+  log: tb/full_chip/out/busy_frame_log.txt   waveform: tb/full_chip/out/busy_frame.wlf
+====================================================================================================
+  Step 1: PROG 4 x 250 cycles; PROG and READ of another cell arrive while busy
+    PASS  frames 2 and 3 were received while busy (3 frames, 0 not busy)
+    PASS  only the first PROG ran: 4 pulses of 250 cycles
+    PASS  selectors stayed on the first cell during every pulse
+    PASS  first cell 0 -> 4 (expected 4)
+    PASS  other cell unchanged (0)
+    PASS  no READ was done
+  Step 2: After idle, the PROG of the other cell is accepted
+    PASS  frame decoded: pulse_num = 5, pulse_width = 1
+    PASS  5 pulses on `pulses` (expected 5)
+    PASS  every pulse is 1 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[115] and sel_BL[168] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (5 of 5)
+    PASS  cell PE 2, SA 7, ROW 3, COL 40 went 0 -> 5 (expected 5)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+
+====================================================================================================
+TEST reset_mid: PASS 24/24   rst_n during a PROG pulse train and during INF compute, then normal operation
+  log: tb/full_chip/out/reset_mid_log.txt   waveform: tb/full_chip/out/reset_mid.wlf
+====================================================================================================
+  Step 1: Reset during a PROG pulse train (5 x 100 cycles)
+    PASS  after reset: mode HIZ, selectors 0
+    PASS  after reset: controller idle, no error
+    PASS  no pulse after the reset (3 pulses in total)
+    PASS  cell kept the 3 steps applied before the reset (weight 3)
+  Step 2: READ after the reset returns the weight left in the cell
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 3 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 3)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 3, read_valid = 1
+  Step 3: Reset during INF compute
+    PASS  after reset: mode HIZ, all selectors 0
+    PASS  after reset: controller idle, no strobe
+    PASS  after reset: no columns stored, result_valid = 0, irq = 0
+    PASS  after reset: all 16 accumulators and activations 0
+  Step 4: A full INF after the reset is correct
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+
+====================================================================================================
+TEST op_done_high: PASS 12/12   op_done stuck high (open question O1): READ lasts 1 cycle, PROG unaffected
+  log: tb/full_chip/out/op_done_high_log.txt   waveform: tb/full_chip/out/op_done_high.wlf
+====================================================================================================
+  Step 1: READ with op_done held high (O1)
+    PASS  current RTL: mode READ lasts 1 cycle when op_done is already high (O1)
+    PASS  read_done once, read_data = 1, match = 1
+  Step 2: PROG with op_done held high
+    PASS  frame decoded: pulse_num = 3, pulse_width = 5
+    PASS  3 pulses on `pulses` (expected 3)
+    PASS  every pulse is 5 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 3 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (15 of 15)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 3 (expected 3)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+
+====================================================================================================
+TEST saturation: PASS 50/50   weight saturation at 15 and 0, pulse_width 1 and 255, pulse_num 255
+  log: tb/full_chip/out/saturation_log.txt   waveform: tb/full_chip/out/saturation.wlf
+====================================================================================================
+  Step 1: PROG past 15: cell 14, 3 pulses -> 15
+    PASS  frame decoded: pulse_num = 3, pulse_width = 2
+    PASS  3 pulses on `pulses` (expected 3)
+    PASS  every pulse is 2 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (6 of 6)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 14 -> 15 (expected 15)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 2: ERASE past 0: cell 1, 3 pulses -> 0
+    PASS  frame decoded: pulse_num = 3, pulse_width = 2
+    PASS  3 pulses on `pulses` (expected 3)
+    PASS  every pulse is 2 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (6 of 6)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 1 -> 0 (expected 0)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 3: pulse_width = 1: 4 pulses of 1 cycle
+    PASS  frame decoded: pulse_num = 4, pulse_width = 1
+    PASS  4 pulses on `pulses` (expected 4)
+    PASS  every pulse is 1 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (4 of 4)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 4 (expected 4)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 4: pulse_width = 255: 1 pulse of 255 cycles
+    PASS  frame decoded: pulse_num = 1, pulse_width = 255
+    PASS  1 pulses on `pulses` (expected 1)
+    PASS  every pulse is 255 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (255 of 255)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 1 (expected 1)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 5: pulse_num = 255, pulse_width = 1: cell -> 15
+    PASS  frame decoded: pulse_num = 255, pulse_width = 1
+    PASS  255 pulses on `pulses` (expected 255)
+    PASS  every pulse is 1 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (255 of 255)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 15 (expected 15)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+
+====================================================================================================
+TEST inf_extremes: PASS 36/36   INF with all weights 15 / pixels 255, and all-zero inputs
+  log: tb/full_chip/out/inf_extremes_log.txt   waveform: tb/full_chip/out/inf_extremes.wlf
+====================================================================================================
+  Step 1: All weights 15, all pixels 255: every output 255
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 256 at 255, 0 at 0; 73728 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  reference: 256 of 256 outputs at 255
+  Step 2: All weights 15, all pixels 0: every output 0
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 0 at 255, 256 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  reference: 256 of 256 outputs at 0
+  Step 3: All weights 0, all pixels 255: every output 0
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 0 at 255, 256 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  reference: 256 of 256 outputs at 0
+
+====================================================================================================
+TEST full_flow: PASS 56/56   PROG -> READ -> ERASE -> READ -> INF -> INF in one run: state, result_valid, irq
+  log: tb/full_chip/out/full_flow_log.txt   waveform: tb/full_chip/out/full_flow.wlf
+====================================================================================================
+  Step 1: 1 PROG cell 0 -> 3
+    PASS  frame decoded: pulse_num = 3, pulse_width = 5
+    PASS  3 pulses on `pulses` (expected 3)
+    PASS  every pulse is 5 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (15 of 15)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 3 (expected 3)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 2: 2 READ expected 3
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 3 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 3)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 3, read_valid = 1
+  Step 3: 3 ERASE cell 3 -> 1
+    PASS  frame decoded: pulse_num = 2, pulse_width = 2
+    PASS  2 pulses on `pulses` (expected 2)
+    PASS  every pulse is 2 cycles (0 differ)
+    PASS  1 HIZ cycle between pulses (0 gaps differ)
+    PASS  first pulse at accept + 4 cycles
+    PASS  only sel_WL[37] and sel_BL[71] on during every pulse cycle
+    PASS  one analog_data_clk rise per pulse cycle (4 of 4)
+    PASS  cell PE 1, SA 2, ROW 5, COL 7 went 3 -> 1 (expected 1)
+    PASS  back to idle, selectors released, mode HIZ
+    PASS  no op_done timeout
+  Step 4: 4 READ expected 1
+    PASS  read_done pulsed 1 time(s) (expected 1)
+    PASS  mode READ on the pins for 4 cycles
+    PASS  read_data = 1 = weight of cell PE 1, SA 2, ROW 5, COL 7
+    PASS  read_match = 1 (expected weight 1)
+    PASS  MISO answer: match = 1, addr = 0x4947, data = 1, read_valid = 1
+  Step 5: 5 INF set A with the cell from steps 1-4
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  output 71 = 108 (71 + 1 x pixel 37 = 108)
+    PASS  irq cleared by reading the result
+  Step 6: 6 second INF (set B) replaces the result
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 149 at 255, 6 at 0; 128 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+    PASS  result_valid went low at the new INF until its result was stored
+    PASS  irq cleared by reading the result
+
+====================================================================================================
+TEST random: PASS 37/37   40 random PROG / ERASE / READ on random cells and 3 random INFs (seed)
+  log: tb/full_chip/out/random_log.txt   waveform: tb/full_chip/out/random.wlf
+====================================================================================================
+  Step 1: 40 random PROG / ERASE / READ (seed 1)
+    PASS  cell weights = model after each of 29 PROG / ERASE (0 differ)
+    PASS  read_data = model in 11 READs (0 differ)
+    PASS  read_match correct in 11 READs (0 differ)
+    PASS  no error flag
+  Step 2: Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 249 at 255, 3 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+  Step 3: Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 92 at 255, 0 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+  Step 4: Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63
+    PASS  257 frames accepted (start frame + 256 pixels)
+    PASS  pulses = INF for 288 cycles without a gap (expected 288)
+    PASS  every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+    PASS  strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+    PASS  all 16 trees: out_valid one cycle after start
+    PASS  all 16 chains: act_valid one cycle after act_start
+    PASS  output buffer holds 16 columns, result_valid = 1
+    PASS  irq rose once at the end
+    PASS  all 256 outputs = reference (0 differ; 90 at 255, 90 at 0; 0 of 73728 ADC codes clipped)
+    PASS  256 results read over MISO (65 frames) = output buffer (0 differ)
+    PASS  PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first

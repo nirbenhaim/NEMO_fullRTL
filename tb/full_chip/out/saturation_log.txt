@@ -1,0 +1,379 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=saturation" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\saturation.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\saturation_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:33:31 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE saturation
+# MARK reset_done 145000
+# SECTION saturation | PROG past 15: cell 14, 3 pulses -> 15
+# MARK PROG_accept 3681000
+# MARK pulse0 3721000
+# MARK pulse1 3751000
+# MARK pulse2 3781000
+# ZOOM 3581000 3891000
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] frame decoded: pulse_num = 3, pulse_width = 2
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] 3 pulses on `pulses` (expected 3)
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] every pulse is 2 cycles (0 differ)
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] first pulse at accept + 4 cycles
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] one analog_data_clk rise per pulse cycle (6 of 6)
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] cell PE 1, SA 2, ROW 5, COL 7 went 14 -> 15 (expected 15)
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] back to idle, selectors released, mode HIZ
+# CHECK PASS [saturation | PROG past 15: cell 14, 3 pulses -> 15] no op_done timeout
+# SECTION saturation | ERASE past 0: cell 1, 3 pulses -> 0
+# MARK ERASE_accept 7621000
+# MARK pulse0 7661000
+# MARK pulse1 7691000
+# MARK pulse2 7721000
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] frame decoded: pulse_num = 3, pulse_width = 2
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] 3 pulses on `pulses` (expected 3)
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] every pulse is 2 cycles (0 differ)
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] first pulse at accept + 4 cycles
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] one analog_data_clk rise per pulse cycle (6 of 6)
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] cell PE 1, SA 2, ROW 5, COL 7 went 1 -> 0 (expected 0)
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] back to idle, selectors released, mode HIZ
+# CHECK PASS [saturation | ERASE past 0: cell 1, 3 pulses -> 0] no op_done timeout
+# SECTION saturation | pulse_width = 1: 4 pulses of 1 cycle
+# MARK PROG_accept 11561000
+# MARK pulse0 11601000
+# MARK pulse1 11621000
+# MARK pulse2 11641000
+# MARK pulse3 11661000
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] frame decoded: pulse_num = 4, pulse_width = 1
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] 4 pulses on `pulses` (expected 4)
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] every pulse is 1 cycles (0 differ)
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] first pulse at accept + 4 cycles
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] one analog_data_clk rise per pulse cycle (4 of 4)
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 4 (expected 4)
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] back to idle, selectors released, mode HIZ
+# CHECK PASS [saturation | pulse_width = 1: 4 pulses of 1 cycle] no op_done timeout
+# SECTION saturation | pulse_width = 255: 1 pulse of 255 cycles
+# MARK PROG_accept 15501000
+# MARK pulse0 15541000
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] frame decoded: pulse_num = 1, pulse_width = 255
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] 1 pulses on `pulses` (expected 1)
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] every pulse is 255 cycles (0 differ)
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] first pulse at accept + 4 cycles
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] one analog_data_clk rise per pulse cycle (255 of 255)
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 1 (expected 1)
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] back to idle, selectors released, mode HIZ
+# CHECK PASS [saturation | pulse_width = 255: 1 pulse of 255 cycles] no op_done timeout
+# SECTION saturation | pulse_num = 255, pulse_width = 1: cell -> 15
+# MARK PROG_accept 21781000
+# MARK pulse0 21821000
+# MARK pulse1 21841000
+# MARK pulse2 21861000
+# MARK pulse3 21881000
+# MARK pulse4 21901000
+# MARK pulse5 21921000
+# MARK pulse6 21941000
+# MARK pulse7 21961000
+# MARK pulse8 21981000
+# MARK pulse9 22001000
+# MARK pulse10 22021000
+# MARK pulse11 22041000
+# MARK pulse12 22061000
+# MARK pulse13 22081000
+# MARK pulse14 22101000
+# MARK pulse15 22121000
+# MARK pulse16 22141000
+# MARK pulse17 22161000
+# MARK pulse18 22181000
+# MARK pulse19 22201000
+# MARK pulse20 22221000
+# MARK pulse21 22241000
+# MARK pulse22 22261000
+# MARK pulse23 22281000
+# MARK pulse24 22301000
+# MARK pulse25 22321000
+# MARK pulse26 22341000
+# MARK pulse27 22361000
+# MARK pulse28 22381000
+# MARK pulse29 22401000
+# MARK pulse30 22421000
+# MARK pulse31 22441000
+# MARK pulse32 22461000
+# MARK pulse33 22481000
+# MARK pulse34 22501000
+# MARK pulse35 22521000
+# MARK pulse36 22541000
+# MARK pulse37 22561000
+# MARK pulse38 22581000
+# MARK pulse39 22601000
+# MARK pulse40 22621000
+# MARK pulse41 22641000
+# MARK pulse42 22661000
+# MARK pulse43 22681000
+# MARK pulse44 22701000
+# MARK pulse45 22721000
+# MARK pulse46 22741000
+# MARK pulse47 22761000
+# MARK pulse48 22781000
+# MARK pulse49 22801000
+# MARK pulse50 22821000
+# MARK pulse51 22841000
+# MARK pulse52 22861000
+# MARK pulse53 22881000
+# MARK pulse54 22901000
+# MARK pulse55 22921000
+# MARK pulse56 22941000
+# MARK pulse57 22961000
+# MARK pulse58 22981000
+# MARK pulse59 23001000
+# MARK pulse60 23021000
+# MARK pulse61 23041000
+# MARK pulse62 23061000
+# MARK pulse63 23081000
+# MARK pulse64 23101000
+# MARK pulse65 23121000
+# MARK pulse66 23141000
+# MARK pulse67 23161000
+# MARK pulse68 23181000
+# MARK pulse69 23201000
+# MARK pulse70 23221000
+# MARK pulse71 23241000
+# MARK pulse72 23261000
+# MARK pulse73 23281000
+# MARK pulse74 23301000
+# MARK pulse75 23321000
+# MARK pulse76 23341000
+# MARK pulse77 23361000
+# MARK pulse78 23381000
+# MARK pulse79 23401000
+# MARK pulse80 23421000
+# MARK pulse81 23441000
+# MARK pulse82 23461000
+# MARK pulse83 23481000
+# MARK pulse84 23501000
+# MARK pulse85 23521000
+# MARK pulse86 23541000
+# MARK pulse87 23561000
+# MARK pulse88 23581000
+# MARK pulse89 23601000
+# MARK pulse90 23621000
+# MARK pulse91 23641000
+# MARK pulse92 23661000
+# MARK pulse93 23681000
+# MARK pulse94 23701000
+# MARK pulse95 23721000
+# MARK pulse96 23741000
+# MARK pulse97 23761000
+# MARK pulse98 23781000
+# MARK pulse99 23801000
+# MARK pulse100 23821000
+# MARK pulse101 23841000
+# MARK pulse102 23861000
+# MARK pulse103 23881000
+# MARK pulse104 23901000
+# MARK pulse105 23921000
+# MARK pulse106 23941000
+# MARK pulse107 23961000
+# MARK pulse108 23981000
+# MARK pulse109 24001000
+# MARK pulse110 24021000
+# MARK pulse111 24041000
+# MARK pulse112 24061000
+# MARK pulse113 24081000
+# MARK pulse114 24101000
+# MARK pulse115 24121000
+# MARK pulse116 24141000
+# MARK pulse117 24161000
+# MARK pulse118 24181000
+# MARK pulse119 24201000
+# MARK pulse120 24221000
+# MARK pulse121 24241000
+# MARK pulse122 24261000
+# MARK pulse123 24281000
+# MARK pulse124 24301000
+# MARK pulse125 24321000
+# MARK pulse126 24341000
+# MARK pulse127 24361000
+# MARK pulse128 24381000
+# MARK pulse129 24401000
+# MARK pulse130 24421000
+# MARK pulse131 24441000
+# MARK pulse132 24461000
+# MARK pulse133 24481000
+# MARK pulse134 24501000
+# MARK pulse135 24521000
+# MARK pulse136 24541000
+# MARK pulse137 24561000
+# MARK pulse138 24581000
+# MARK pulse139 24601000
+# MARK pulse140 24621000
+# MARK pulse141 24641000
+# MARK pulse142 24661000
+# MARK pulse143 24681000
+# MARK pulse144 24701000
+# MARK pulse145 24721000
+# MARK pulse146 24741000
+# MARK pulse147 24761000
+# MARK pulse148 24781000
+# MARK pulse149 24801000
+# MARK pulse150 24821000
+# MARK pulse151 24841000
+# MARK pulse152 24861000
+# MARK pulse153 24881000
+# MARK pulse154 24901000
+# MARK pulse155 24921000
+# MARK pulse156 24941000
+# MARK pulse157 24961000
+# MARK pulse158 24981000
+# MARK pulse159 25001000
+# MARK pulse160 25021000
+# MARK pulse161 25041000
+# MARK pulse162 25061000
+# MARK pulse163 25081000
+# MARK pulse164 25101000
+# MARK pulse165 25121000
+# MARK pulse166 25141000
+# MARK pulse167 25161000
+# MARK pulse168 25181000
+# MARK pulse169 25201000
+# MARK pulse170 25221000
+# MARK pulse171 25241000
+# MARK pulse172 25261000
+# MARK pulse173 25281000
+# MARK pulse174 25301000
+# MARK pulse175 25321000
+# MARK pulse176 25341000
+# MARK pulse177 25361000
+# MARK pulse178 25381000
+# MARK pulse179 25401000
+# MARK pulse180 25421000
+# MARK pulse181 25441000
+# MARK pulse182 25461000
+# MARK pulse183 25481000
+# MARK pulse184 25501000
+# MARK pulse185 25521000
+# MARK pulse186 25541000
+# MARK pulse187 25561000
+# MARK pulse188 25581000
+# MARK pulse189 25601000
+# MARK pulse190 25621000
+# MARK pulse191 25641000
+# MARK pulse192 25661000
+# MARK pulse193 25681000
+# MARK pulse194 25701000
+# MARK pulse195 25721000
+# MARK pulse196 25741000
+# MARK pulse197 25761000
+# MARK pulse198 25781000
+# MARK pulse199 25801000
+# MARK pulse200 25821000
+# MARK pulse201 25841000
+# MARK pulse202 25861000
+# MARK pulse203 25881000
+# MARK pulse204 25901000
+# MARK pulse205 25921000
+# MARK pulse206 25941000
+# MARK pulse207 25961000
+# MARK pulse208 25981000
+# MARK pulse209 26001000
+# MARK pulse210 26021000
+# MARK pulse211 26041000
+# MARK pulse212 26061000
+# MARK pulse213 26081000
+# MARK pulse214 26101000
+# MARK pulse215 26121000
+# MARK pulse216 26141000
+# MARK pulse217 26161000
+# MARK pulse218 26181000
+# MARK pulse219 26201000
+# MARK pulse220 26221000
+# MARK pulse221 26241000
+# MARK pulse222 26261000
+# MARK pulse223 26281000
+# MARK pulse224 26301000
+# MARK pulse225 26321000
+# MARK pulse226 26341000
+# MARK pulse227 26361000
+# MARK pulse228 26381000
+# MARK pulse229 26401000
+# MARK pulse230 26421000
+# MARK pulse231 26441000
+# MARK pulse232 26461000
+# MARK pulse233 26481000
+# MARK pulse234 26501000
+# MARK pulse235 26521000
+# MARK pulse236 26541000
+# MARK pulse237 26561000
+# MARK pulse238 26581000
+# MARK pulse239 26601000
+# MARK pulse240 26621000
+# MARK pulse241 26641000
+# MARK pulse242 26661000
+# MARK pulse243 26681000
+# MARK pulse244 26701000
+# MARK pulse245 26721000
+# MARK pulse246 26741000
+# MARK pulse247 26761000
+# MARK pulse248 26781000
+# MARK pulse249 26801000
+# MARK pulse250 26821000
+# MARK pulse251 26841000
+# MARK pulse252 26861000
+# MARK pulse253 26881000
+# MARK pulse254 26901000
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] frame decoded: pulse_num = 255, pulse_width = 1
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] 255 pulses on `pulses` (expected 255)
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] every pulse is 1 cycles (0 differ)
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] first pulse at accept + 4 cycles
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] one analog_data_clk rise per pulse cycle (255 of 255)
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 15 (expected 15)
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] back to idle, selectors released, mode HIZ
+# CHECK PASS [saturation | pulse_num = 255, pulse_width = 1: cell -> 15] no op_done timeout
+# SECTION saturation | done
+# RESULT saturation PASS 50/50
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+#    Time: 27265 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:33:31 on Dec 30,2026, Elapsed time: 0:00:00
+# Errors: 0, Warnings: 0

@@ -1,0 +1,71 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=op_done_high" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\op_done_high.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\op_done_high_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:33:29 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE op_done_high
+# MARK reset_done 145000
+# SECTION op_done_high | READ with op_done held high (O1)
+# ZOOM 3581000 3831000
+# CHECK PASS [op_done_high | READ with op_done held high (O1)] current RTL: mode READ lasts 1 cycle when op_done is already high (O1)
+# CHECK PASS [op_done_high | READ with op_done held high (O1)] read_done once, read_data = 1, match = 1
+# SECTION op_done_high | PROG with op_done held high
+# MARK PROG_accept 7621000
+# MARK pulse0 7651000
+# MARK pulse1 7711000
+# MARK pulse2 7771000
+# CHECK PASS [op_done_high | PROG with op_done held high] frame decoded: pulse_num = 3, pulse_width = 5
+# CHECK PASS [op_done_high | PROG with op_done held high] 3 pulses on `pulses` (expected 3)
+# CHECK PASS [op_done_high | PROG with op_done held high] every pulse is 5 cycles (0 differ)
+# CHECK PASS [op_done_high | PROG with op_done held high] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [op_done_high | PROG with op_done held high] first pulse at accept + 3 cycles
+# CHECK PASS [op_done_high | PROG with op_done held high] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [op_done_high | PROG with op_done held high] one analog_data_clk rise per pulse cycle (15 of 15)
+# CHECK PASS [op_done_high | PROG with op_done held high] cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 3 (expected 3)
+# CHECK PASS [op_done_high | PROG with op_done held high] back to idle, selectors released, mode HIZ
+# CHECK PASS [op_done_high | PROG with op_done held high] no op_done timeout
+# SECTION op_done_high | done
+# RESULT op_done_high PASS 12/12
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+#    Time: 8225 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:33:29 on Dec 30,2026, Elapsed time: 0:00:00
+# Errors: 0, Warnings: 0

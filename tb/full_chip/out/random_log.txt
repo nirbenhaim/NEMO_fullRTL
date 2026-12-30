@@ -1,0 +1,112 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=random" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\random.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\random_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:33:44 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE random
+# MARK reset_done 145000
+# SECTION random | 40 random PROG / ERASE / READ (seed 1)
+# CHECK PASS [random | 40 random PROG / ERASE / READ (seed 1)] cell weights = model after each of 29 PROG / ERASE (0 differ)
+# CHECK PASS [random | 40 random PROG / ERASE / READ (seed 1)] read_data = model in 11 READs (0 differ)
+# CHECK PASS [random | 40 random PROG / ERASE / READ (seed 1)] read_match correct in 11 READs (0 differ)
+# CHECK PASS [random | 40 random PROG / ERASE / READ (seed 1)] no error flag
+# SECTION random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255
+# MARK pixel255_frame 1130995000
+# MARK last_pixel_accept 1134531000
+# ZOOM 1134431000 1137631000
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] all 16 trees: out_valid one cycle after start
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] irq rose once at the end
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] all 256 outputs = reference (0 differ; 249 at 255, 3 at 0; 0 of 73728 ADC codes clipped)
+# INFO [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] out[64..79] = 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255
+# MARK readback 1137665000
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [random | Random INF 1: 1 cell in 64, weights 1-15, pixels 0-255] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 1137381000
+# MARK readback_done 1384665000
+# SECTION random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15
+# MARK pixel255_frame 2357465000
+# MARK last_pixel_accept 2361001000
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] all 16 trees: out_valid one cycle after start
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] irq rose once at the end
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] all 256 outputs = reference (0 differ; 92 at 255, 0 at 0; 0 of 73728 ADC codes clipped)
+# INFO [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] out[64..79] = 231 176 183 255 222 255 228 236 255 253 255 255 250 199 224 255
+# MARK readback 2364135000
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [random | Random INF 2: 1 cell in 16, weights 1-3, pixels 0-15] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 2363851000
+# MARK readback_done 2611135000
+# SECTION random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63
+# MARK pixel255_frame 3583935000
+# MARK last_pixel_accept 3587471000
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] all 16 trees: out_valid one cycle after start
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] irq rose once at the end
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] all 256 outputs = reference (0 differ; 90 at 255, 90 at 0; 0 of 73728 ADC codes clipped)
+# INFO [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] out[64..79] = 0 0 0 0 42 0 0 255 25 255 255 200 176 49 0 0
+# MARK readback 3590605000
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [random | Random INF 3: 1 cell in 256, weights 1-15, pixels 0-63] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 3590321000
+# MARK readback_done 3837605000
+# SECTION random | done
+# RESULT random PASS 37/37
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+#    Time: 3837795 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:33:52 on Dec 30,2026, Elapsed time: 0:00:08
+# Errors: 0, Warnings: 0

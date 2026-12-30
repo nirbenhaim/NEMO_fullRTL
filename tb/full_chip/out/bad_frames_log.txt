@@ -1,0 +1,102 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=bad_frames" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\bad_frames.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\bad_frames_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:34:32 on Dec 30,2026
+# ** Note: (vsim-3813) Design is being optimized due to module recompilation...
+# ** Warning: (vopt-10908) Some optimizations are turned off because the +acc switch is in effect.
+# ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=1.
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE bad_frames
+# MARK reset_done 145000
+# SECTION bad_frames | READ with reserved bits = 0x55
+# MARK bad_frame 145000
+# ZOOM 3645000 4345000
+# CHECK PASS [bad_frames | READ with reserved bits = 0x55] frame received (host_valid)
+# CHECK PASS [bad_frames | READ with reserved bits = 0x55] parallel interface  drops the word (ctrl_valid 0)
+# CHECK PASS [bad_frames | READ with reserved bits = 0x55] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | READ with reserved bits = 0x55] cell unchanged (weight 6)
+# SECTION bad_frames | INF start with reserved bits = 0x01
+# MARK bad_frame 4335000
+# CHECK PASS [bad_frames | INF start with reserved bits = 0x01] frame received (host_valid)
+# CHECK PASS [bad_frames | INF start with reserved bits = 0x01] parallel interface  drops the word (ctrl_valid 0)
+# CHECK PASS [bad_frames | INF start with reserved bits = 0x01] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | INF start with reserved bits = 0x01] cell unchanged (weight 6)
+# SECTION bad_frames | PROG with pulse_num = 0
+# MARK bad_frame 8525000
+# CHECK PASS [bad_frames | PROG with pulse_num = 0] frame received (host_valid)
+# CHECK PASS [bad_frames | PROG with pulse_num = 0] parallel interface passes the word (ctrl_valid 1)
+# CHECK PASS [bad_frames | PROG with pulse_num = 0] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | PROG with pulse_num = 0] cell unchanged (weight 6)
+# SECTION bad_frames | PROG with pulse_width = 0
+# MARK bad_frame 12715000
+# CHECK PASS [bad_frames | PROG with pulse_width = 0] frame received (host_valid)
+# CHECK PASS [bad_frames | PROG with pulse_width = 0] parallel interface passes the word (ctrl_valid 1)
+# CHECK PASS [bad_frames | PROG with pulse_width = 0] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | PROG with pulse_width = 0] cell unchanged (weight 6)
+# SECTION bad_frames | ERASE with pulse_num = 0
+# MARK bad_frame 16905000
+# CHECK PASS [bad_frames | ERASE with pulse_num = 0] frame received (host_valid)
+# CHECK PASS [bad_frames | ERASE with pulse_num = 0] parallel interface passes the word (ctrl_valid 1)
+# CHECK PASS [bad_frames | ERASE with pulse_num = 0] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | ERASE with pulse_num = 0] cell unchanged (weight 6)
+# SECTION bad_frames | HIZ frame
+# MARK bad_frame 21095000
+# CHECK PASS [bad_frames | HIZ frame] frame received (host_valid)
+# CHECK PASS [bad_frames | HIZ frame] parallel interface  drops the word (ctrl_valid 0)
+# CHECK PASS [bad_frames | HIZ frame] controller stayed in S_IDLE, no selector and no pulse on the pins (0 cycles out of idle)
+# CHECK PASS [bad_frames | HIZ frame] cell unchanged (weight 6)
+# SECTION bad_frames | Ignored pulse_num = 0 frame vs a pending error flag
+# CHECK PASS [bad_frames | Ignored pulse_num = 0 frame vs a pending error flag] error flag set by a READ without op_done
+# CHECK PASS [bad_frames | Ignored pulse_num = 0 frame vs a pending error flag] current RTL: the ignored frame still clears the error flag (accept is asserted for pulse_num = 0)
+# SECTION bad_frames | A good READ afterwards works
+# MARK READ_accept_exp6 77651000
+# CHECK PASS [bad_frames | A good READ afterwards works] read_done pulsed 1 time(s) (expected 1)
+# CHECK PASS [bad_frames | A good READ afterwards works] mode READ on the pins for 4 cycles
+# CHECK PASS [bad_frames | A good READ afterwards works] read_data = 6 = weight of cell PE 1, SA 2, ROW 5, COL 7
+# CHECK PASS [bad_frames | A good READ afterwards works] read_match = 1 (expected weight 6)
+# CHECK PASS [bad_frames | A good READ afterwards works] MISO answer: match = 1, addr = 0x4947, data = 6, read_valid = 1
+# SECTION bad_frames | done
+# RESULT bad_frames PASS 31/31
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(984)
+#    Time: 82195 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:34:34 on Dec 30,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 1

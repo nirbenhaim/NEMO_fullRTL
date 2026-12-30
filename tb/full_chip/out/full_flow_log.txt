@@ -1,0 +1,136 @@
+# ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=full_flow" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\full_flow.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\full_flow_log.txt -do "log -r /*; run -all; quit -f" 
+# Start time: 18:33:39 on Dec 30,2026
+# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# //  Questa Altera Starter FPGA Edition-64
+# //  Version 2025.2 win64 May 31 2025
+# //
+# // Unpublished work. Copyright 2025 Siemens
+# //
+# // This material contains trade secrets or otherwise confidential information
+# // owned by Siemens Industry Software Inc. or its affiliates (collectively,
+# // "SISW"), or its licensors. Access to and use of this information is strictly
+# // limited as set forth in the Customer's applicable agreements with SISW.
+# //
+# // This material may not be copied, distributed, or otherwise disclosed outside
+# // of the Customer's facilities without the express written permission of SISW,
+# // and may not be used in any way not expressly authorized by SISW.
+# //
+# Loading sv_std.std
+# Loading work.ann_arch_pkg(fast)
+# Loading work.parallel_interface_pkg(fast)
+# Loading work.controller_pkg(fast)
+# Loading work.full_chip_modes_tb_sv_unit(fast)
+# Loading work.full_chip_modes_tb(fast)
+# Loading work.full_nemo_chip(fast)
+# Loading work.input_buffer_pkg(fast)
+# Loading work.nemo_top_wrapper(fast)
+# Loading work.parallel_interface_sv_unit(fast)
+# Loading work.parallel_interface(fast)
+# Loading work.input_buffer_sv_unit(fast)
+# Loading work.input_buffer(fast)
+# Loading work.controller_sv_unit(fast)
+# Loading work.ann_controller(fast)
+# Loading work.analog_clk_gate(fast)
+# Loading work.full_yflash_array_model(fast)
+# Loading work.full_pe_digital(fast)
+# Loading work.addr_tree_Nir_flow(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast)
+# Loading work.ANTENNA_18_SVT_WTN(fast__1)
+# Loading work.dsa(fast)
+# Loading work.BUF_X2_18_SVT_WTN(fast)
+# Loading work.act_sat(fast)
+# log -r /*
+#  run -all
+# MODE full_flow
+# MARK reset_done 145000
+# SECTION full_flow | 1 PROG cell 0 -> 3
+# MARK PROG_accept 3681000
+# MARK pulse0 3721000
+# MARK pulse1 3781000
+# MARK pulse2 3841000
+# ZOOM 3581000 3981000
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] frame decoded: pulse_num = 3, pulse_width = 5
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] 3 pulses on `pulses` (expected 3)
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] every pulse is 5 cycles (0 differ)
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] first pulse at accept + 4 cycles
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] one analog_data_clk rise per pulse cycle (15 of 15)
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] cell PE 1, SA 2, ROW 5, COL 7 went 0 -> 3 (expected 3)
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] back to idle, selectors released, mode HIZ
+# CHECK PASS [full_flow | 1 PROG cell 0 -> 3] no op_done timeout
+# SECTION full_flow | 2 READ expected 3
+# MARK READ_accept_exp3 7621000
+# CHECK PASS [full_flow | 2 READ expected 3] read_done pulsed 1 time(s) (expected 1)
+# CHECK PASS [full_flow | 2 READ expected 3] mode READ on the pins for 4 cycles
+# CHECK PASS [full_flow | 2 READ expected 3] read_data = 3 = weight of cell PE 1, SA 2, ROW 5, COL 7
+# CHECK PASS [full_flow | 2 READ expected 3] read_match = 1 (expected weight 3)
+# CHECK PASS [full_flow | 2 READ expected 3] MISO answer: match = 1, addr = 0x4947, data = 3, read_valid = 1
+# SECTION full_flow | 3 ERASE cell 3 -> 1
+# MARK ERASE_accept 15501000
+# MARK pulse0 15541000
+# MARK pulse1 15571000
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] frame decoded: pulse_num = 2, pulse_width = 2
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] 2 pulses on `pulses` (expected 2)
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] every pulse is 2 cycles (0 differ)
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] 1 HIZ cycle between pulses (0 gaps differ)
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] first pulse at accept + 4 cycles
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] only sel_WL[37] and sel_BL[71] on during every pulse cycle
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] one analog_data_clk rise per pulse cycle (4 of 4)
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] cell PE 1, SA 2, ROW 5, COL 7 went 3 -> 1 (expected 1)
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] back to idle, selectors released, mode HIZ
+# CHECK PASS [full_flow | 3 ERASE cell 3 -> 1] no op_done timeout
+# SECTION full_flow | 4 READ expected 1
+# MARK READ_accept_exp1 19441000
+# CHECK PASS [full_flow | 4 READ expected 1] read_done pulsed 1 time(s) (expected 1)
+# CHECK PASS [full_flow | 4 READ expected 1] mode READ on the pins for 4 cycles
+# CHECK PASS [full_flow | 4 READ expected 1] read_data = 1 = weight of cell PE 1, SA 2, ROW 5, COL 7
+# CHECK PASS [full_flow | 4 READ expected 1] read_match = 1 (expected weight 1)
+# CHECK PASS [full_flow | 4 READ expected 1] MISO answer: match = 1, addr = 0x4947, data = 1, read_valid = 1
+# SECTION full_flow | 5 INF set A with the cell from steps 1-4
+# MARK pixel255_frame 996585000
+# MARK last_pixel_accept 1000121000
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] all 16 trees: out_valid one cycle after start
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] irq rose once at the end
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+# INFO [full_flow | 5 INF set A with the cell from steps 1-4] out[64..79] = 64 65 66 67 68 69 70 108 72 73 74 75 76 77 78 79
+# MARK readback 1003255000
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 1002971000
+# MARK readback_done 1250255000
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] output 71 = 108 (71 + 1 x pixel 37 = 108)
+# CHECK PASS [full_flow | 5 INF set A with the cell from steps 1-4] irq cleared by reading the result
+# SECTION full_flow | 6 second INF (set B) replaces the result
+# MARK pixel255_frame 2223055000
+# MARK last_pixel_accept 2226591000
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] 257 frames accepted (start frame + 256 pixels)
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] all 16 trees: out_valid one cycle after start
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] all 16 chains: act_valid one cycle after act_start
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] output buffer holds 16 columns, result_valid = 1
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] irq rose once at the end
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] all 256 outputs = reference (0 differ; 149 at 255, 6 at 0; 128 of 73728 ADC codes clipped)
+# INFO [full_flow | 6 second INF (set B) replaces the result] out[64..79] = 5 255 255 255 151 255 255 255 225 255 167 192 156 255 78 127
+# MARK readback 2229725000
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] 256 results read over MISO (65 frames) = output buffer (0 differ)
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
+# MARK piso_start 2229441000
+# MARK readback_done 2476725000
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] result_valid went low at the new INF until its result was stored
+# CHECK PASS [full_flow | 6 second INF (set B) replaces the result] irq cleared by reading the result
+# SECTION full_flow | done
+# RESULT full_flow PASS 56/56
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(982)
+#    Time: 2476915 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 18:33:42 on Dec 30,2026, Elapsed time: 0:00:03
+# Errors: 0, Warnings: 0
