@@ -35,6 +35,10 @@
 // The DSA's synchronous active-low reset is now ~(reset | dsa_clear), so a
 // 1-cycle dsa_clear pulse clears acc_out at that clock edge. The tree and
 // act_sat still reset only on 'reset' (act_out stays held across the clear).
+//
+// 2026-12-31 (Nir): dsa_clear goes to the DSA's new dsa_clear input (a load:
+// acc <= tree sum when it comes with the column's first tree result) instead
+// of its reset, so 8-cycle columns can run back to back. See dsa.sv.
 // -------------------------------------------------------------------------
 
 module sa_to_adder_tree_wrapper #(
@@ -207,8 +211,9 @@ module sa_to_adder_tree_wrapper #(
 
     dsa u_dsa (
         .clk               (clk),
-        .rst_n             (~(reset | dsa_clear)),   // chip reset or per-column clear
+        .rst_n             (~reset),                 // chip reset only
         .tree_result_valid (out_valid),
+        .dsa_clear         (dsa_clear),              // per-column load (2026-12-31)
         .vec_in            (sum),
         .acc_out           (acc_out),
         .vec_out           (dsa_vec_out)

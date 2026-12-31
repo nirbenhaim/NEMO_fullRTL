@@ -14,7 +14,8 @@
 // INF   : S_IDLE --INF--> S_COLLECT_DATA (256 words -> input buffer,
 //                                          word k -> entry / row k, in order)
 //         -> S_COMPUTE (1 lane preload + column x bit-plane sweep,
-//                       T_INF_COMPUTE = 289 cycles, mode INF throughout)
+//                       T_INF_COMPUTE = 133 cycles: 16 back-to-back
+//                       8-cycle columns + 4-cycle tail)
 //         -> S_RESULT -> S_IDLE
 //
 // Rev 8 (Documentation of changes for NEMO at the ANN controller level and
@@ -157,13 +158,12 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     // Derived timing
     //--------------------------------------------------------------------------
-    // INF: a bit-step is the TINF-cycle plane window; the column boundary
-    // holds the tree tail, activation, write-back and column advance.
+    // INF: a bit-step is the TINF-cycle plane window; columns follow each
+    // other with no gap; after the last column a T_INF_TAIL-cycle tail lets
+    // the tree / DSA / activation / output write of column 15 finish.
     localparam int INF_STEP_CYCLES = TINF;
-    localparam int INF_CYC_MAX     = (INF_STEP_CYCLES > T_COL_BND) ? INF_STEP_CYCLES : T_COL_BND;
+    localparam int INF_CYC_MAX     = (INF_STEP_CYCLES > T_INF_TAIL) ? INF_STEP_CYCLES : T_INF_TAIL;
     localparam int INF_CYC_PARAM_WIDTH = $clog2(INF_CYC_MAX + 1);
-    // First boundary cycle that shows column k+1 on the column selectors
-    localparam int BND_ADV_CYC     = T_COL_BND - T_COL_ADV;
 
     // PROG/ERASE: one pulse period = width + gap
     localparam int T_PE_MAX     = (1 << PULSE_WIDTH_WIDTH) - 1;   // widest pulse_width
@@ -183,8 +183,8 @@ module ann_controller #(
         if (NUM_DATA_LINES != NUM_WL)
             $fatal(1, "ann_controller: input lanes (%0d) must equal the WL selectors (%0d)",
                    NUM_DATA_LINES, NUM_WL);
-        if (BND_ADV_CYC <= T_INF_TREE + T_INF_SHIFT)
-            $fatal(1, "ann_controller: the column must not advance before the last tree result");
+        if (T_INF_TAIL < T_INF_TREE + T_INF_SHIFT + 1)
+            $fatal(1, "ann_controller: the tail must cover the last tree result, DSA step and act_sat");
     end
 
     //--------------------------------------------------------------------------
@@ -223,18 +223,19 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     logic [COL_SEL_WIDTH-1:0]       col_cnt;     // current column position k (0..15)
     logic [BUF_BIT_SEL_WIDTH-1:0]   step_cnt;    // bit-step within the column (0..7); plane = 7 - step_cnt
-    logic [INF_CYC_PARAM_WIDTH-1:0] inf_cyc;     // cycle within the bit-step or the boundary
-    logic                           inf_bnd;     // 1 = in the column boundary (after the 8th bit-step)
+    logic [INF_CYC_PARAM_WIDTH-1:0] inf_cyc;     // cycle within the bit-step or the tail
+    logic                           inf_tail;    // 1 = in the tail after the last column
     logic                           inf_pre;     // 1 = lane-register preload (first S_COMPUTE cycle)
 
     logic [BUF_BIT_SEL_WIDTH-1:0] cur_plane;     // plane of the current bit-step
     logic [BUF_BIT_SEL_WIDTH-1:0] next_plane;    // plane selected in the last cycle of the bit-step
     logic                         in_compute;
     logic                         step_last;     // last cycle of a bit-step (selects the next plane)
-    logic                         bnd_last;      // last cycle of a column boundary
+    logic                         tail_last;     // last cycle of the tail
     logic                         col_last;      // current column is the last one
     logic                         compute_last;  // last cycle of S_COMPUTE
-    logic                         inf_on;        // mode INF (whole sweep after the preload)
+    logic                         inf_on;        // S_COMPUTE after the preload (sweep + tail)
+    logic                         inf_mode;      // mode INF: the sweep + the first tail cycle
 
     localparam logic [BUF_BIT_SEL_WIDTH-1:0] PLANE_MSB = BUF_BIT_SEL_WIDTH'(ACT_WIDTH - 1);
 
@@ -242,11 +243,12 @@ module ann_controller #(
     assign cur_plane    = PLANE_MSB - step_cnt;                          // 7, 6, ..., 0
     assign next_plane   = (step_cnt == PLANE_MSB) ? PLANE_MSB            // after b0: b7 of the next column
                                                   : cur_plane - 1'b1;
-    assign step_last    = !inf_pre && !inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 1));
-    assign bnd_last     = !inf_pre &&  inf_bnd && (inf_cyc == INF_CYC_PARAM_WIDTH'(T_COL_BND - 1));
+    assign step_last    = !inf_pre && !inf_tail && (inf_cyc == INF_CYC_PARAM_WIDTH'(INF_STEP_CYCLES - 1));
+    assign tail_last    = !inf_pre &&  inf_tail && (inf_cyc == INF_CYC_PARAM_WIDTH'(T_INF_TAIL - 1));
     assign col_last     = (col_cnt == COL_SEL_WIDTH'(NUM_COL_POS - 1));
-    assign compute_last = in_compute && bnd_last && col_last;
+    assign compute_last = in_compute && tail_last;
     assign inf_on       = in_compute && !inf_pre;
+    assign inf_mode     = inf_on && !(inf_tail && (inf_cyc != '0));
 
     //--------------------------------------------------------------------------
     // READ: one set-up cycle (selectors settle, mode HIZ), then mode READ
@@ -287,7 +289,7 @@ module ann_controller #(
             pulses = PULSE_MODE_READ;
         else if (pe_on)
             pulses = (state == S_PROGRAM) ? PULSE_MODE_PROG : PULSE_MODE_ERASE;
-        else if (inf_on)
+        else if (inf_mode)
             pulses = PULSE_MODE_INF;
     end
 
@@ -316,21 +318,21 @@ module ann_controller #(
     // INF: rows = registered input lanes (0 outside CTRL_COMPUTE); columns =
     // the registered one-hot col_oh, replicated to every 16-column group of
     // every PE (sel_BL bit PE*64 + g*16 + k).  col_oh is set to column 0 in
-    // the preload cycle, moves to k+1 in the last T_COL_ADV cycles of each
-    // boundary, and is cleared when S_COMPUTE ends.
+    // the preload cycle, moves to k+1 at the end of the column's 8th bit-step
+    // (each column is held for exactly 8 bit-steps), and is cleared after
+    // the first tail cycle.
     //
     // The two sources are never active together, so they are OR-ed.
     logic                     sel_addr_en;
     logic [NUM_COL_POS-1:0]   col_oh;          // one-hot column position
     logic [COL_SEL_WIDTH-1:0] col_sel_q;       // binary column position (= col_oh)
-    logic                     col_adv;         // load column k+1 (shown from BND_ADV_CYC)
+    logic                     col_adv;         // load column k+1 (last cycle of the 8th bit-step)
 
     function automatic logic addr_state(input controller_state_t s);
         return (s == S_PROGRAM) || (s == S_ERASE) || (s == S_READ);
     endfunction
 
-    assign col_adv = in_compute && inf_bnd && !col_last &&
-                     (inf_cyc == INF_CYC_PARAM_WIDTH'(BND_ADV_CYC - 1));
+    assign col_adv = in_compute && step_last && (step_cnt == PLANE_MSB) && !col_last;
 
     always_comb begin
         sel_WL = buf_lanes;
@@ -357,13 +359,17 @@ module ann_controller #(
     //--------------------------------------------------------------------------
     // inf_start   : the cycle the last pixel is accepted (a new inference starts;
     //               the top level invalidates the previous result).
-    // dsa_clear   : first cycle of every column position (16 per inference).
-    // tree_start  : first cycle after each plane window: cycle 0 of bit-steps
-    //               1..7 and of the boundary (plane b0), 8 per column.
+    // tree_start  : first cycle after each plane window: cycle 0 of every
+    //               bit-step but the very first, and of the tail (b0 of the
+    //               last column); 8 per column, 128 per inference.
+    // dsa_clear   : with the FIRST tree_start of every column (cycle 0 of
+    //               bit-step 1): the DSA loads that tree result instead of
+    //               shifting the previous column's acc (16 per inference).
     // compute_done: last cycle of S_COMPUTE.
     assign inf_start    = (state == S_COLLECT_DATA) && valid && last_pixel;
-    assign dsa_clear    = inf_on && !inf_bnd && (step_cnt == '0) && (inf_cyc == '0);
-    assign tree_start   = inf_on && (inf_cyc == '0) && (inf_bnd || (step_cnt != '0));
+    assign dsa_clear    = inf_on && !inf_tail && (step_cnt == BUF_BIT_SEL_WIDTH'(1)) && (inf_cyc == '0);
+    assign tree_start   = inf_on && (inf_cyc == '0) &&
+                          (inf_tail || (step_cnt != '0) || (col_cnt != '0));
     assign compute_done = compute_last;
 
     //--------------------------------------------------------------------------
@@ -436,7 +442,7 @@ module ann_controller #(
             col_cnt     <= '0;
             step_cnt    <= '0;
             inf_cyc     <= '0;
-            inf_bnd     <= 1'b0;
+            inf_tail    <= 1'b0;
             inf_pre     <= 1'b0;
             rd_go       <= 1'b0;
             pe_cyc      <= '0;
@@ -475,7 +481,8 @@ module ann_controller #(
             if (state != S_COMPUTE && next_state == S_COMPUTE) begin
                 col_oh    <= NUM_COL_POS'(1);              // column 0 during the preload
                 col_sel_q <= '0;
-            end else if (state == S_COMPUTE && next_state != S_COMPUTE) begin
+            end else if ((state == S_COMPUTE && next_state != S_COMPUTE) ||
+                         (inf_tail && (inf_cyc == '0))) begin
                 col_oh    <= '0;                           // released with the mode
                 col_sel_q <= '0;
             end else if (col_adv) begin
@@ -483,27 +490,31 @@ module ann_controller #(
                 col_sel_q <= col_cnt + 1'b1;
             end
 
-            // S_COMPUTE sequencer: preload -> 8 bit-steps -> boundary -> next column
+            // S_COMPUTE sequencer: preload -> 16 x 8 bit-steps (no gap) -> tail
             if (state != S_COMPUTE && next_state == S_COMPUTE) begin
                 col_cnt  <= '0;
                 step_cnt <= '0;
                 inf_cyc  <= '0;
-                inf_bnd  <= 1'b0;
+                inf_tail <= 1'b0;
                 inf_pre  <= 1'b1;                          // first cycle: lane preload
             end else if (state == S_COMPUTE) begin
                 if (inf_pre) begin                         // b7 of column 0 now in the lanes
                     inf_pre <= 1'b0;
                 end else if (step_last) begin              // end of a bit-step
                     inf_cyc <= '0;
-                    if (step_cnt == PLANE_MSB)
-                        inf_bnd  <= 1'b1;                  // 8th bit-step done -> boundary
-                    else
+                    if (step_cnt == PLANE_MSB) begin       // 8th bit-step done
+                        step_cnt <= '0;
+                        if (col_last)
+                            inf_tail <= 1'b1;              // last column -> tail
+                        else
+                            col_cnt  <= col_cnt + 1'b1;    // next column, no gap
+                    end else begin
                         step_cnt <= step_cnt + 1'b1;
-                end else if (bnd_last) begin               // end of the column boundary
+                    end
+                end else if (tail_last) begin              // end of the tail
                     inf_cyc  <= '0;
-                    inf_bnd  <= 1'b0;
-                    step_cnt <= '0;
-                    col_cnt  <= col_last ? '0 : col_cnt + 1'b1;
+                    inf_tail <= 1'b0;
+                    col_cnt  <= '0;
                 end else begin
                     inf_cyc <= inf_cyc + 1'b1;
                 end
@@ -598,16 +609,18 @@ module ann_controller #(
             //--------------------------------------------------------------
             // COMPUTE: column x bit-plane sweep (INF command)
             //--------------------------------------------------------------
-            // 1 preload cycle, then 16 column positions x (8 bit-steps of
-            // TINF cycles + boundary of T_COL_BND).  Bit-planes MSB first.
-            // buf_bit_sel leads the (registered) lanes by one cycle: b7 in the
-            // preload, the next plane in the last cycle of each bit-step, and
-            // the MSB of the next column through the boundary.
+            // 1 preload cycle, then 16 column positions x 8 bit-steps of
+            // TINF cycles, back to back, then the T_INF_TAIL-cycle tail.
+            // Bit-planes MSB first.  buf_bit_sel leads the (registered) lanes
+            // by one cycle: b7 in the preload, the next plane in the last
+            // cycle of each bit-step (b7 of the next column after b0).  The
+            // lanes are released in the tail (0 from its second cycle).
             S_COMPUTE: begin
                 busy            = 1'b1;
-                buf_reg_ctrl    = CTRL_COMPUTE;
-                buf_bit_sel     = (inf_pre || inf_bnd) ? PLANE_MSB  :
-                                  step_last            ? next_plane : cur_plane;
+                buf_reg_ctrl    = inf_tail ? CTRL_IDLE : CTRL_COMPUTE;
+                buf_bit_sel     = inf_tail  ? '0         :
+                                  inf_pre   ? PLANE_MSB  :
+                                  step_last ? next_plane : cur_plane;
                 if (compute_last)
                     next_state = S_RESULT;
             end

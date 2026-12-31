@@ -213,7 +213,7 @@ module nemo_timing_scenario_tb;
                 dut.u_ann_controller.state.name(), dut.u_ann_controller.pe_state.name(),
                 dut.u_ann_controller.pe_left, dut.u_ann_controller.rd_go,
                 dut.u_ann_controller.pixel_cnt, dut.buf_read_write, dut.buf_reg_add, dut.buf_reg_ctrl,
-                dut.buf_bit_sel, dut.u_ann_controller.inf_pre, dut.u_ann_controller.inf_bnd,
+                dut.buf_bit_sel, dut.u_ann_controller.inf_pre, dut.u_ann_controller.inf_tail,
                 dut.u_ann_controller.step_cnt, dut.u_ann_controller.inf_cyc, dut.u_ann_controller.col_cnt,
                 $countones(sel_WL), lsb_idx(sel_WL), wl_plane(),
                 $countones(sel_BL), lsb_idx(sel_BL), bl_colpos(),
@@ -233,7 +233,7 @@ module nemo_timing_scenario_tb;
     initial begin
         fd = $fopen("tb/timing_doc/out/trace.csv", "w");
         if (!fd) $fatal(1, "cannot open tb/timing_doc/out/trace.csv (create the out folder)");
-        $fdisplay(fd, "cyc,phase,csn,sclk,mosi,frame_done_clk,host_valid,host_cmd,pi_valid,ctrl_valid,pulse_num,pulse_width,op_done,weight_read_data,state,pe_state,pe_left,rd_go,pixel_cnt,buf_rw,buf_add,buf_ctrl,bit_sel,inf_pre,inf_bnd,step_cnt,inf_cyc,col_cnt,wl_cnt,wl_idx,wl_plane,bl_cnt,bl_idx,bl_colpos,adc_cnt,sel_col_mux,pulses,aclk_h1,aclk_h2,start,tree_rv,dsa_clear,act_start,act_valid,inf_start,compute_done,read_done,read_data,read_match,busy,irq,result_valid,cols_captured,col_sel,host_data,pi_data,pi_addr,sel_wl_hex,sel_bl_hex");
+        $fdisplay(fd, "cyc,phase,csn,sclk,mosi,frame_done_clk,host_valid,host_cmd,pi_valid,ctrl_valid,pulse_num,pulse_width,op_done,weight_read_data,state,pe_state,pe_left,rd_go,pixel_cnt,buf_rw,buf_add,buf_ctrl,bit_sel,inf_pre,inf_tail,step_cnt,inf_cyc,col_cnt,wl_cnt,wl_idx,wl_plane,bl_cnt,bl_idx,bl_colpos,adc_cnt,sel_col_mux,pulses,aclk_h1,aclk_h2,start,tree_rv,dsa_clear,act_start,act_valid,inf_start,compute_done,read_done,read_data,read_match,busy,irq,result_valid,cols_captured,col_sel,host_data,pi_data,pi_addr,sel_wl_hex,sel_bl_hex");
 
         a_cell = pack_ann_addr(2'd1, 4'd2, 4'd5, 6'd7);
         repeat (5) @(posedge clk);

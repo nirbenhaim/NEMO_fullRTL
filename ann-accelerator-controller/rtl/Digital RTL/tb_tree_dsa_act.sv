@@ -43,6 +43,7 @@ module tb_tree_dsa_act;
         .clk               (clk),
         .rst_n             (rst_n),
         .tree_result_valid (out_valid),
+        .dsa_clear         (1'b0),
         .vec_in            (sum),
         .acc_out           (acc_out),
         .vec_out           (vec_out)

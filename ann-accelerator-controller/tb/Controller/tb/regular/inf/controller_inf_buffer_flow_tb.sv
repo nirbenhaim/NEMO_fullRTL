@@ -7,9 +7,9 @@
 //      then INPUT_VECTOR_LEN (256) pixel beats are written to buffer entries
 //      0..255 in order (pixel k -> entry k).
 //   3) inf_start is high exactly in the cycle the 256th pixel is accepted.
-//   4) S_COMPUTE lasts T_INF_COMPUTE (289) cycles = 1 lane preload +
-//      16 column positions x (8 bit-steps x TINF (1) + boundary 10), Rev 8
-//      pipelined schedule.  Every cycle is compared with a reference model
+//   4) S_COMPUTE lasts T_INF_COMPUTE (133) cycles = 1 lane preload +
+//      16 column positions x 8 bit-steps x TINF (1), back to back, + a
+//      4-cycle tail (2026-12-31; the 10-cycle column boundary is removed).  Every cycle is compared with a reference model
 //      (NEMO CS-IMC Architecture Brief Rev. 1.0 Fig. 3/4, MSB first):
 //      col_sel = k held for the column, sel_COL_MUX = one-hot k (0 outside
 //      S_COMPUTE), buf_bit_sel = 7, 6, ..., 0 (next plane selected in the last
@@ -305,46 +305,49 @@ module controller_inf_buffer_flow_tb;
 
         // ---- COMPUTE: T_INF_COMPUTE cycles, compared with a schedule model ----
         $fdisplay(fd, "");
-        $fdisplay(fd, "Compute phase (logged: column 0 bit-steps 0-1, column 0 boundary, last 4 cycles)");
+        $fdisplay(fd, "Compute phase (logged: column 0, the switch to column 1, the tail)");
         prev_bit_sel = -1;                                   // lanes still 0 from the collect phase
         for (int c = 0; c < T_INF_COMPUTE; c++) begin
-            int col, w, step, cy, bnd, e_plane, e_bit_sel, e_col, cs;
-            bit e_inf, e_dsa, e_tree, in_bnd, pre;
+            int col, w, step, cy, t, e_plane, e_bit_sel, e_col, cs;
+            bit e_inf, e_dsa, e_tree, in_tail, pre, rel;
             if (c > 0) begin
                 @(negedge clk);
                 #1;
             end
-            // reference schedule: T_INF_PRE preload cycle(s), then the column sweep
-            pre    = (c < T_INF_PRE);
-            cs     = pre ? 0 : c - T_INF_PRE;
-            col    = cs / T_INF_COLUMN;
-            w      = cs % T_INF_COLUMN;
-            in_bnd = (w >= ACT_WIDTH * T_INF_STEP);
-            step   = in_bnd ? ACT_WIDTH - 1 : w / T_INF_STEP;
-            cy     = in_bnd ? 0 : w % T_INF_STEP;
-            bnd    = in_bnd ? w - ACT_WIDTH * T_INF_STEP : 0;
+            // reference schedule: T_INF_PRE preload cycle(s), then 16 columns of
+            // 8 bit-steps back to back (no boundary), then the T_INF_TAIL tail
+            pre     = (c < T_INF_PRE);
+            cs      = pre ? 0 : c - T_INF_PRE;
+            in_tail = (cs >= NUM_COL_POS * T_INF_COLUMN);
+            t       = in_tail ? cs - NUM_COL_POS * T_INF_COLUMN : 0;
+            col     = in_tail ? NUM_COL_POS - 1 : cs / T_INF_COLUMN;
+            w       = in_tail ? 0 : cs % T_INF_COLUMN;
+            step    = w / T_INF_STEP;
+            cy      = w % T_INF_STEP;
             e_plane   = (ACT_WIDTH - 1) - step;                                  // MSB first
-            if (pre || in_bnd)                    e_bit_sel = ACT_WIDTH - 1;     // b7 (preload / next column's MSB)
+            if (pre)                              e_bit_sel = ACT_WIDTH - 1;     // b7 of column 0
+            else if (in_tail)                     e_bit_sel = 0;                 // buffer idle
             else if (cy == T_INF_STEP - 1)        e_bit_sel = (step == ACT_WIDTH - 1) ? ACT_WIDTH - 1 : e_plane - 1;
             else                                  e_bit_sel = e_plane;
-            e_inf  = !pre;                                                       // whole sweep
-            e_tree = !pre && (in_bnd ? (bnd == 0) : (cy == 0 && step != 0));    // after each window
-            e_dsa  = !pre && !in_bnd && (step == 0) && (cy == 0);
-            e_col  = (!pre && in_bnd && bnd >= T_COL_BND - T_COL_ADV && col < NUM_COL_POS - 1) ? col + 1 : col;
+            e_inf  = !pre && (!in_tail || t == 0);                               // sweep + tree sample of the last b0
+            e_tree = !pre && (in_tail ? (t == 0) : (cy == 0 && (step != 0 || col != 0)));
+            e_dsa  = !pre && !in_tail && (step == 1) && (cy == 0);              // with each column's first tree result
+            rel    = in_tail && t > 0;                                           // columns released after the tail's 1st cycle
+            e_col  = rel ? 0 : col;
             // registered lanes: the plane selected in the previous cycle
             exp_lanes = (prev_bit_sel < 0) ? '0 : exp_plane(run, prev_bit_sel);
             // every plane-window cycle sees the lanes already on its own plane
-            if (e_inf && !in_bnd)
+            if (!pre && !in_tail)
                 check(prev_bit_sel == e_plane,
                       $sformatf("compute cyc %0d: lanes not on plane %0d during its window", c, e_plane));
 
-            if ((col == 0 && (w < 2 * T_INF_STEP || in_bnd)) || c >= T_INF_COMPUTE - 4)
+            if (c < T_INF_PRE + T_INF_COLUMN + 2 || in_tail)
                 $fdisplay(fd, "  cyc%0d col=%0d %s%0d state=%s col_sel=%0d bit_sel=%0d pulses=%b tree_start=%0d dsa_clear=%0d compute_done=%0d",
-                          c, col, in_bnd ? "bnd" : "step", in_bnd ? bnd : step, dut.state.name(),
+                          c, col, in_tail ? "tail" : "step", in_tail ? t : step, dut.state.name(),
                           col_sel, buf_bit_sel, pulses, tree_start, dsa_clear, compute_done);
             check(dut.state == S_COMPUTE,
                   $sformatf("compute cyc %0d: state=%s expected S_COMPUTE", c, dut.state.name()));
-            check(buf_reg_ctrl == CTRL_COMPUTE && !buf_read_write,
+            check(buf_reg_ctrl == (in_tail ? CTRL_IDLE : CTRL_COMPUTE) && !buf_read_write,
                   $sformatf("compute cyc %0d: buffer ctrl=%0d rw=%0d", c, buf_reg_ctrl, buf_read_write));
             check(col_sel == COL_SEL_WIDTH'(e_col),
                   $sformatf("compute cyc %0d: col_sel=%0d expected %0d", c, col_sel, e_col));
@@ -359,12 +362,12 @@ module controller_inf_buffer_flow_tb;
                   $sformatf("compute cyc %0d: data_lanes mismatch (plane %0d)", c, prev_bit_sel));
             check(sel_WL === data_lanes,
                   $sformatf("compute cyc %0d: sel_WL != data_lanes", c));
-            check(sel_BL === col_pattern(e_col),
+            check(sel_BL === (rel ? '0 : col_pattern(e_col)),
                   $sformatf("compute cyc %0d: sel_BL not columns %0d, %0d, %0d, %0d of every PE", c,
                             e_col, e_col + 16, e_col + 32, e_col + 48));
-            check(sel_COL_MUX === NUM_COL_POS'(1) << e_col,
+            check(sel_COL_MUX === (rel ? '0 : NUM_COL_POS'(1) << e_col),
                   $sformatf("compute cyc %0d: sel_COL_MUX=%b expected one-hot %0d", c, sel_COL_MUX, e_col));
-            prev_bit_sel = e_bit_sel;
+            prev_bit_sel = in_tail ? -1 : e_bit_sel;               // lanes off one cycle after the buffer goes idle
             check(compute_done === (c == T_INF_COMPUTE - 1),
                   $sformatf("compute cyc %0d: compute_done=%0d", c, compute_done));
             check(!inf_start, $sformatf("compute cyc %0d: inf_start asserted", c));
@@ -378,8 +381,8 @@ module controller_inf_buffer_flow_tb;
                   dut.state.name(), buf_reg_ctrl, compute_done, data_lanes);
         check(dut.state == S_RESULT, $sformatf("expected S_RESULT after compute, got %s", dut.state.name()));
         check(buf_reg_ctrl == CTRL_IDLE, "S_RESULT: buf_reg_ctrl != CTRL_IDLE");
-        // registered lanes: 1-cycle tail (last plane selected, b7), 0 from S_IDLE on; no INF pulse here
-        check(data_lanes === exp_plane(run, prev_bit_sel), "S_RESULT: data_lanes not the 1-cycle register tail");
+        // registered lanes: already 0 (the buffer went idle in the compute tail); no INF pulse here
+        check(data_lanes === '0, "S_RESULT: data_lanes not 0 (released in the compute tail)");
         check(pulses == PULSE_MODE_HIZ, "S_RESULT: pulses not HIZ");
         check(!compute_done && !dsa_clear && !tree_start, "S_RESULT: compute_done/dsa_clear/tree_start asserted");
         check(col_sel == '0, "S_RESULT: col_sel back to 0");
@@ -409,8 +412,10 @@ module controller_inf_buffer_flow_tb;
         check(compute_done_count == 1, $sformatf("compute_done asserted %0d times (expected 1)", compute_done_count));
         check(first_compute_cyc == inf_start_cyc + 1,
               "COMPUTE did not start the cycle right after inf_start");
-        check(compute_cycle_count == T_INF_COMPUTE,
-              $sformatf("COMPUTE lasted %0d cycles (expected %0d)", compute_cycle_count, T_INF_COMPUTE));
+        // buffer in CTRL_COMPUTE: preload + sweep (idle again in the T_INF_TAIL tail)
+        check(compute_cycle_count == T_INF_COMPUTE - T_INF_TAIL,
+              $sformatf("buffer in COMPUTE for %0d cycles (expected %0d = S_COMPUTE %0d - tail %0d)",
+                        compute_cycle_count, T_INF_COMPUTE - T_INF_TAIL, T_INF_COMPUTE, T_INF_TAIL));
         check(compute_done_cyc == first_compute_cyc + T_INF_COMPUTE - 1,
               "compute_done not in the last COMPUTE cycle");
 
@@ -437,9 +442,9 @@ module controller_inf_buffer_flow_tb;
         $fdisplay(fd, "// Controller INF buffer-flow behavior");
         $fdisplay(fd, "// INF start beat -> S_COLLECT_DATA; %0d pixel beats -> entries 0..%0d; COMPUTE %0d cycles",
                   INPUT_VECTOR_LEN, INPUT_VECTOR_LEN - 1, T_INF_COMPUTE);
-        $fdisplay(fd, "// = %0d column positions x (%0d bit-steps x %0d + boundary %0d), planes MSB first (7..0)",
-                  NUM_COL_POS, ACT_WIDTH, T_INF_STEP, T_COL_BND);
-        $fdisplay(fd, "// inf_start: cycle of the last accepted pixel; dsa_clear: first cycle of each column; compute_done: last COMPUTE cycle.");
+        $fdisplay(fd, "// = 1 preload + %0d column positions x %0d bit-steps x %0d (back to back) + tail %0d, planes MSB first (7..0)",
+                  NUM_COL_POS, ACT_WIDTH, T_INF_STEP, T_INF_TAIL);
+        $fdisplay(fd, "// inf_start: cycle of the last accepted pixel; dsa_clear: with each column's first tree_start; compute_done: last COMPUTE cycle.");
         $fdisplay(fd, "");
 
         repeat(5) @(posedge clk);

@@ -110,23 +110,27 @@ package controller_pkg;
     // next plane is already converting (the ADC holds the code of plane s
     // through cycle s+1, see OPEN_QUESTIONS O2):
     //   bit-step s (s = 0..7) : cycle s, plane 7-s on sel_WL (ADC converts)
-    //   tree_start of plane s : cycle s+1 (adder tree, registered at its end)
-    //   tree_result_valid     : cycle s+2 (DSA shift-and-add at its end)
-    // Column boundary, after the 8th plane (cycle 8 = boundary cycle 0):
-    //   last tree result (1) + shift-and-add (1) -> activation (2) ->
-    //   register write-back (4) -> column advance + settle (2) = 10 cycles
+    //   tree_start of plane s : cycle s+1 (adder tree, registers on the falling
+    //                           edge; the DSA adds it at the rising edge
+    //                           ending cycle s+1)
+    // 8-cycle columns, back to back (2026-12-31): the digital chain of column
+    // k (tree of b0, last DSA step, activation, output-buffer write) runs in
+    // parallel with the conversions of column k+1, so the column selectors
+    // hold each column for exactly 8 cycles (k -> k+1 at cycle 8(k+1)).  The
+    // DSA starts each column with a LOAD (acc <= tree sum, dsa_clear together
+    // with the column's first tree result), in the same edge where act_sat
+    // takes column k's final acc.
+    // After the last column a short tail lets the chain finish (mode INF only
+    // in its first cycle, when the tree samples b0 of column 15):
+    //   tree (1) + DSA step (1) -> act_sat (1) -> output-buffer write (1) = 4
     // All counts are clk cycles of the 10-20 MHz core clock (brief §4.1).
     localparam int TINF            = 1;   // plane hold = ADC conversion (clock cycles; was 8)
-    localparam int T_INF_TREE      = 1;   // adder-tree latency, start -> out_valid (1-cycle tree,
-                                          // addr_tree_Nir_flow 2026-12-08; was 4)
-    localparam int T_INF_SHIFT     = 1;   // DSA shift-and-add
-    localparam int T_COL_ACT       = 2;   // neuron complete + activation
-    localparam int T_COL_WB        = ADCS_PER_SA;                        // 4 register writes
-    localparam int T_COL_ADV       = 2;   // column advance + array settle
-    // The tree tail of the LAST plane (T_INF_TREE + T_INF_SHIFT) has no
-    // conversion to hide behind, so it is part of the column boundary.
-    localparam int T_COL_BND      = T_INF_TREE + T_INF_SHIFT +
-                                     T_COL_ACT + T_COL_WB + T_COL_ADV;   // 10
+    localparam int T_INF_TREE      = 1;   // adder-tree sample, start -> DSA step
+    localparam int T_INF_SHIFT     = 1;   // DSA shift-and-add (last plane)
+    localparam int T_INF_ACT       = 1;   // act_sat register
+    localparam int T_INF_STORE     = 1;   // output-buffer write (irq the cycle after)
+    localparam int T_INF_TAIL      = T_INF_TREE + T_INF_SHIFT +
+                                     T_INF_ACT + T_INF_STORE;            // 4
     // Registered input lanes (input_buffer data_lanes, 1-cycle latency): the
     // controller drives bit_sel one cycle ahead of the array.
     //   - S_COMPUTE starts with T_INF_PRE preload cycle(s) that load b7 of
@@ -149,9 +153,11 @@ package controller_pkg;
     // derives its own from its TINF parameter)
     localparam int INF_TREE_START_CYC = TINF;                            // 1: first tree_start after the first conversion
     localparam int T_INF_STEP      = TINF;                               // 1
-    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP + T_COL_BND; // 18 (was 74 with TINF = 8)
-    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN; // 289 (was 1185)
-    localparam int T_INF_MODE      = T_INF_COMPUTE - T_INF_PRE;          // 288: mode = INF (was 1184)
+    localparam int T_INF_COLUMN    = ACT_WIDTH * T_INF_STEP;             // 8 (was 18 with a 10-cycle boundary)
+    localparam int T_INF_COMPUTE   = T_INF_PRE + NUM_COL_POS * T_INF_COLUMN
+                                   + T_INF_TAIL;                         // 133 (was 289)
+    localparam int T_INF_MODE      = NUM_COL_POS * T_INF_COLUMN + 1;     // 129: mode = INF (128 conversions
+                                                                         //  + the tree sample of the last one; was 288)
 
     //--------------------------------------------------------------------------
     // PROG / ERASE sequence sub-states (Rev 6: one sub-FSM shared by both;

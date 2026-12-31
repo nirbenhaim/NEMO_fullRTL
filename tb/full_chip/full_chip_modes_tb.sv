@@ -41,8 +41,9 @@ module full_chip_modes_tb;
     localparam int  D_READ    = 4;     // op_done in the 4th READ cycle
     localparam int  PROBE_PE  = 1;     // probed tree: PE 1, ADC 0 (tree / wrapper channel 4)
     localparam int  PROBE_G   = 0;
-    localparam int  T_COL     = 18;    // INF: cycles per column position
-    localparam int  N_INF     = NUM_COL_POS * T_COL;   // 288 INF cycles
+    localparam int  T_COL     = 8;     // INF: cycles per column position (back to back)
+    localparam int  N_INF     = NUM_COL_POS * T_COL + 1;   // 129 INF cycles: 128 conversions
+                                                         // + the tree sample of the last one
     localparam int  OP_DONE_TIMEOUT_CYC = DEFAULT_OP_DONE_TIMEOUT;   // controller watchdogs (defaults)
     localparam int  COLLECT_TIMEOUT_CYC = DEFAULT_COLLECT_TIMEOUT;
 
@@ -372,14 +373,14 @@ module full_chip_modes_tb;
     // INF monitor
     //--------------------------------------------------------------------------
     int inf_on = -1;                    // first cycle with pulses = INF
-    int n_inf = 0, n_start = 0, n_clear = 0, n_act = 0, sched_bad = 0, tv_bad = 0, tv_bad_neg = 0, av_bad = 0, irq_rise = 0;
+    int n_inf = 0, n_start = 0, n_clear = 0, n_act = 0, n_act_clr = 0, sched_bad = 0, tv_bad = 0, tv_bad_neg = 0, av_bad = 0, irq_rise = 0;
     int piso_n = 0;
     bit inf_mon = 0, rv_dropped = 0, inf_started = 0;
     time piso_t0 = 0;
     logic start_q = 0, act_start_q = 0, irq_q = 0;
 
     task automatic inf_monitor_reset();
-        inf_on = -1; n_inf = 0; n_start = 0; n_clear = 0; n_act = 0; sched_bad = 0; tv_bad = 0; tv_bad_neg = 0; av_bad = 0;
+        inf_on = -1; n_inf = 0; n_start = 0; n_clear = 0; n_act = 0; n_act_clr = 0; sched_bad = 0; tv_bad = 0; tv_bad_neg = 0; av_bad = 0;
         irq_rise = 0; piso_n = 0; rv_dropped = 0; inf_started = 0; piso_t0 = 0;
     endtask
 
@@ -394,10 +395,11 @@ module full_chip_modes_tb;
                 int d, j, k, b;
                 logic [NUM_BL-1:0] bl;
                 d = cyc - inf_on; k = d / T_COL; j = d % T_COL;
-                b = (j < 8) ? 7 - j : 7;
-                // sel_BL / sel_COL_MUX move to the next column in boundary
-                // cycle 16, 2 cycles before its b7 (not after the last column)
-                if (j >= T_COL - 2 && k < NUM_COL_POS - 1) k++;
+                b = 7 - j;
+                // each column is held exactly 8 cycles; the last INF cycle
+                // (tree sample of b0 of column 15) still shows column 15 and
+                // the next plane selected after b0 (b7)
+                if (k >= NUM_COL_POS) begin k = NUM_COL_POS - 1; b = 7; end
                 bl = '0;
                 for (int i = k; i < NUM_BL; i += NUM_COL_POS) bl[i] = 1'b1;
                 if (`W.pulses != P_INF || `W.sel_WL != plane_vec(b) || `W.sel_BL != bl ||
@@ -406,6 +408,7 @@ module full_chip_modes_tb;
             n_start += `W.start;
             n_clear += `W.dsa_clear;
             n_act   += `W.act_start;
+            n_act_clr += `W.act_start && `W.dsa_clear;   // act_sat takes column k while the DSA loads k+1
             if (dut.tree_result_valid != {NUM_TREES{start_q}})  tv_bad++;      // posedge capture: 1 cycle
             if (dut.tree_result_valid != {NUM_TREES{`W.start}}) tv_bad_neg++;  // negedge capture: half a cycle
             if (dut.act_valid != {NUM_TREES{act_start_q}})      av_bad++;
@@ -527,7 +530,7 @@ module full_chip_modes_tb;
         wait_idle();
         repeat (10) @(posedge clk);
         $display("MARK last_pixel_accept %0t", accept_t);
-        if (!zoom_on_piso) zoom(accept_t - 100ns, accept_t + 3100ns);
+        if (!zoom_on_piso) zoom(accept_t - 100ns, accept_t + 1500ns);
 
         check(n_accept - acc0 == INPUT_VECTOR_LEN + 1,
               $sformatf("%0d frames accepted (start frame + 256 pixels)", n_accept - acc0));
@@ -536,6 +539,8 @@ module full_chip_modes_tb;
               $sformatf("every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (%0d differ)", sched_bad));
         check(n_start == 128 && n_clear == 16 && n_act == 16,
               $sformatf("strobes start = %0d, dsa_clear = %0d, act_start = %0d (expected 128, 16, 16)", n_start, n_clear, n_act));
+        check(n_act_clr == NUM_COL_POS - 1,
+              $sformatf("columns overlap: %0d of 15 act_start in the same cycle as the next column's dsa_clear (DSA load)", n_act_clr));
         check(tv_bad == 0 || tv_bad_neg == 0, (tv_bad == 0) ?
               "all 16 trees: out_valid one cycle after start (tree captures on the rising edge)" :
               "all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)");

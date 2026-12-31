@@ -3,7 +3,7 @@
 16 tests of the full chip: the wrapper, the controller, the 16 Digital RTL
 chains (`addr_tree_Nir_flow` → `dsa` → `act_sat`) and a behavioral model of
 the analog side. Each test is its own Questa run: it checks itself and saves a
-waveform. **Last run: 16 of 16 tests pass, 363 of 363 checks.**
+waveform. **Last run: 16 of 16 tests pass, 376 of 376 checks.**
 
 The analog side is a model (`full_yflash_array_model` in
 `tb/timing_doc/full_chip_models.sv`, plus the `op_done` block in the test

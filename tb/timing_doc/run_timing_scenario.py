@@ -28,9 +28,10 @@ CLK_NS = 10                                          # simulation clk period
 
 TPROG, TERASE = 5, 2                                 # pulse_width values sent by the testbench
 GAP = 1                                              # controller_pkg::PULSE_GAP
-TINF, T_COL_BND, NCOL, NPLANE = 1, 10, 16, 8
-T_COL = NPLANE * TINF + T_COL_BND                    # 18
-T_INF_MODE = NCOL * T_COL                            # 288
+TINF, NCOL, NPLANE, T_TAIL = 1, 16, 8, 4
+T_COL = NPLANE * TINF                                # 8: columns back to back, no boundary
+T_INF_MODE = NCOL * T_COL + 1                        # 129: 128 conversions + tree sample of the last b0
+N_SWEEP = NCOL * T_COL                               # 128
 
 
 def simulate():
@@ -147,38 +148,40 @@ def check_all(R):
     s0 = pre + 1
     inf_cycles = [c for c in cyc if I(c, "pulses") == 4]
     ck("inf", inf_cycles[0] == s0 and len(inf_cycles) == T_INF_MODE and inf_cycles[-1] == s0 + T_INF_MODE - 1,
-       f"mode INF from {s0} for {len(inf_cycles)} cycles (16 x {T_COL}), no gap")
+       f"mode INF from {s0} for {len(inf_cycles)} cycles (16 x {T_COL} + 1), no gap")
+    # n = cycle from the first INF cycle; column k = n // 8 holds sel_BL for n = 8k .. 8k+7
     errs = dict(plane=0, col=0, adc=0, start=0, tree=0, dsa=0, act=0, actv=0, aclk=0)
-    for k in range(NCOL):
-        for j in range(T_COL):
-            c = s0 + k * T_COL + j
-            plane = 7 - j if j < 8 else 7
-            colpos = k + 1 if (j >= T_COL - 2 and k < NCOL - 1) else k
+    for n in range(N_SWEEP + T_TAIL):
+        c = s0 + n
+        if n <= N_SWEEP:                                   # mode INF (sweep + last tree sample)
+            plane = 7 - n % T_COL if n < N_SWEEP else 7
+            colpos = min(n // T_COL, NCOL - 1)
             errs["plane"] += I(c, "wl_plane") != plane
             errs["col"] += I(c, "bl_colpos") != colpos
             errs["adc"] += S(c, "sel_col_mux") != f"{1 << colpos:04x}"
-            errs["start"] += (S(c, "start") == "1") != (1 <= j <= 8)
-            errs["tree"] += (S(c, "tree_rv") == "1") != (1 <= j <= 8)
-            errs["dsa"] += (S(c, "dsa_clear") == "1") != (j == 0)
-            errs["act"] += (S(c, "act_start") == "1") != (j == 9)
-            errs["actv"] += (S(c, "act_valid") == "1") != (j == 10)
             errs["aclk"] += S(c, "aclk_h2") != "1"
-    ck("inf", errs["plane"] == 0, "sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first)")
-    ck("inf", errs["col"] == 0, "sel_BL: columns k, 16+k, 32+k, 48+k; k+1 in the last 2 boundary cycles")
+        errs["start"] += (S(c, "start") == "1") != (1 <= n <= N_SWEEP)
+        errs["tree"] += (S(c, "tree_rv") == "1") != (1 <= n <= N_SWEEP)
+        errs["dsa"] += (S(c, "dsa_clear") == "1") != (n < N_SWEEP and n % T_COL == 1)
+        errs["act"] += (S(c, "act_start") == "1") != (n >= T_COL + 1 and n % T_COL == 1)
+        errs["actv"] += (S(c, "act_valid") == "1") != (n >= T_COL + 2 and n % T_COL == 2)
+    ck("inf", errs["plane"] == 0, "sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first), columns back to back")
+    ck("inf", errs["col"] == 0, "sel_BL: columns k, 16+k, 32+k, 48+k, held exactly 8 cycles; k+1 right after b0 of k")
     ck("inf", errs["adc"] == 0, "sel_COL_MUX: one-hot k, switches on the same edge as sel_BL")
-    ck("inf", errs["start"] == 0, "start (tree sample) in cycles 1..8: plane s sampled one cycle after its conversion")
-    ck("inf", errs["tree"] == 0, "tree_result_valid in cycles 1..8, from the falling edge of each start cycle (tree registers on the falling edge)")
-    ck("inf", errs["dsa"] == 0, "dsa_clear in cycle 0 of every column")
-    ck("inf", errs["act"] == 0, "act_start in cycle 9 = the rising edge after the 8th tree result")
-    ck("inf", errs["actv"] == 0, "act_valid in cycle 10 (act_sat latency 1)")
-    ck("inf", errs["aclk"] == 0, "analog_data_clk: one rising edge in every INF cycle (288)")
+    ck("inf", errs["start"] == 0, "start (tree sample) in every cycle 1..128: plane s sampled one cycle after its conversion, also across the column switch")
+    ck("inf", errs["tree"] == 0, "tree_result_valid in cycles 1..128, from the falling edge of each start cycle (tree registers on the falling edge)")
+    ck("inf", errs["dsa"] == 0, "dsa_clear in cycle 1 of every column, with its first tree result (DSA load)")
+    ck("inf", errs["act"] == 0, "act_start in cycle 9 of column k (= cycle 1 of column k+1): the rising edge after the 8th tree result")
+    ck("inf", errs["actv"] == 0, "act_valid in cycle 10 of column k (act_sat latency 1)")
+    ck("inf", errs["aclk"] == 0, f"analog_data_clk: one rising edge in every INF cycle ({T_INF_MODE})")
     cdn = next(c for c in cyc if S(c, "compute_done") == "1")
-    ck("inf", cdn == s0 + T_INF_MODE - 1 and S(cdn + 1, "state") == "S_RESULT" and S(cdn + 2, "state") == "S_IDLE",
-       f"compute_done at {cdn} (last INF cycle), S_RESULT {cdn+1}, S_IDLE {cdn+2}")
+    ck("inf", cdn == s0 + N_SWEEP + T_TAIL - 1 and S(cdn + 1, "state") == "S_RESULT" and S(cdn + 2, "state") == "S_IDLE",
+       f"compute_done at {cdn} (last of the {T_TAIL} tail cycles), S_RESULT {cdn+1}, S_IDLE {cdn+2}")
     irq = next(c for c in cyc if S(c, "irq") == "1")
-    ck("inf", irq <= cdn and I(irq, "cols_captured") == 16, f"irq at {irq}, after the 16th column is stored")
-    ck("inf", I(cdn + 2, "wl_cnt") == 0 and I(cdn + 1, "bl_cnt") == 0 and S(cdn + 1, "sel_col_mux") == "0000",
-       "selectors and sel_COL_MUX back to 0 after the sweep")
+    ck("inf", irq <= cdn + 1 and I(irq, "cols_captured") == 16, f"irq at {irq}, after the 16th column is stored")
+    ck("inf", I(s0 + N_SWEEP + 1, "bl_cnt") == 0 and S(s0 + N_SWEEP + 1, "sel_col_mux") == "0000"
+       and I(s0 + N_SWEEP + 1, "pulses") == 0 and I(s0 + N_SWEEP + 2, "wl_cnt") == 0,
+       f"after the last tree sample: mode HIZ, sel_BL and sel_COL_MUX 0 from {s0 + N_SWEEP + 1}, sel_WL 0 from {s0 + N_SWEEP + 2}")
     res["inf"] = dict(first_beat=beats[0], last_pixel=L, preload=pre, inf_on=s0, compute_done=cdn,
                       irq=irq, result=cdn + 1, idle=cdn + 2, beat_period=pix[1] - pix[0])
 
@@ -265,9 +268,11 @@ SIG = {
     "buf_add":    ("buf_reg_add", "v", lambda r: r["buf_add"], "dut/buf_reg_add"),
     "inf_start":  ("inf_start", "b", lambda r: r["inf_start"], "dut/ctrl_inf_start"),
     "inf_pre":    ("inf_pre", "b", lambda r: r["inf_pre"], "dut/u_ann_controller/inf_pre"),
-    "step":       ("step_cnt", "v", lambda r: "-" if r["inf_bnd"] == "1" or r["state"] != "S_COMPUTE" or r["inf_pre"] == "1" else r["step_cnt"],
+    "step":       ("step_cnt", "v", lambda r: "-" if r["inf_tail"] == "1" or r["state"] != "S_COMPUTE" or r["inf_pre"] == "1" else r["step_cnt"],
                    "dut/u_ann_controller/step_cnt"),
-    "bnd":        ("boundary cycle", "v", lambda r: r["inf_cyc"] if r["inf_bnd"] == "1" else "-",
+    "colcnt":     ("col_cnt", "v", lambda r: r["col_cnt"] if r["state"] == "S_COMPUTE" and r["inf_pre"] != "1" and r["inf_tail"] != "1" else "-",
+                   "dut/u_ann_controller/col_cnt"),
+    "tail":       ("tail cycle", "v", lambda r: r["inf_cyc"] if r["inf_tail"] == "1" else "-",
                    "dut/u_ann_controller/inf_cyc"),
     "bit_sel":    ("buf_bit_sel", "v", lambda r: r["bit_sel"] if r["state"] == "S_COMPUTE" else "-", "dut/buf_bit_sel"),
     "sel":        ("sel_WL / sel_BL", "v", v_sel, "sel_WL"),
@@ -295,7 +300,7 @@ SIG = {
 GROUP = {"clk": "P", "csn": "P", "sclk": "P", "mosi": "P", "pulse_num": "W", "pulse_width": "W", "op_done": "P", "wrd": "P",
          "frame_done": "W", "host_valid": "W", "host_cmd": "W", "host_data": "W", "pi_valid": "W", "ctrl_valid": "W",
          "state": "C", "pe_state": "C", "pe_left": "C", "rd_go": "C", "pixel_cnt": "C", "inf_pre": "C",
-         "step": "C", "bnd": "C", "bit_sel": "C", "buf_rw": "C", "buf_add": "C",
+         "step": "C", "colcnt": "C", "tail": "C", "bit_sel": "C", "buf_rw": "C", "buf_add": "C",
          "sel": "O", "sel_wl": "O", "sel_bl": "O", "sel_col_mux": "O", "pulses": "O", "aclk": "O",
          "start": "O", "dsa_clear": "O", "act_start": "O", "inf_start": "W", "compute_done": "C",
          "read_done": "C", "read_data": "C", "read_match": "C", "busy": "C",
@@ -317,12 +322,12 @@ def windows(res):
         "read": (rd["accept"] - 3, rd["idle"] + 4,
                  ["clk", "host_cmd", "host_data", "ctrl_valid", "op_done", "wrd", "state", "rd_go", "read_done",
                   "read_data", "read_match", "busy", "sel_wl", "sel_bl", "pulses", "aclk"]),
-        "inf_start": (inf["last_pixel"] - 2, inf["inf_on"] + 37,
-                      ["clk", "host_data", "ctrl_valid", "pixel_cnt", "buf_rw", "inf_start", "state", "inf_pre", "step",
-                       "bnd", "bit_sel", "sel_wl", "sel_bl", "sel_col_mux", "pulses", "aclk", "start",
+        "inf_start": (inf["last_pixel"] - 2, inf["inf_on"] + 19,
+                      ["clk", "host_data", "ctrl_valid", "pixel_cnt", "buf_rw", "inf_start", "state", "inf_pre", "colcnt",
+                       "step", "bit_sel", "sel_wl", "sel_bl", "sel_col_mux", "pulses", "aclk", "start",
                        "tree_rv", "dsa_clear", "act_start", "act_valid"]),
         "inf_end": (inf["compute_done"] - 13, inf["idle"] + 2,
-                    ["clk", "state", "bnd", "sel_wl", "sel_bl", "sel_col_mux", "pulses", "aclk", "start",
+                    ["clk", "state", "colcnt", "step", "tail", "sel_wl", "sel_bl", "sel_col_mux", "pulses", "aclk", "start",
                      "tree_rv", "act_start", "act_valid", "cols", "compute_done", "irq", "busy"]),
     }
 
@@ -412,21 +417,21 @@ def doc_tables(R, res):
         out.append(f"b{r['wl_plane']}  {hex_groups(r['sel_wl_hex'])}")
     out.append("\n## sel_BL / sel_COL_MUX per column position\n")
     for k in (0, 1, 2, 15):
-        c = s0 + k * 18 + 2
+        c = s0 + k * T_COL + 2
         r = R[c]
         out.append(f"k={r['bl_colpos']:>2}  sel_COL_MUX = {r['sel_col_mux'].upper()}  sel_BL = {hex_groups(r['sel_bl_hex'])}")
-    # compute table: preload + column 0 (j = 0..17)
+    # compute table: preload + column 0 (j = 0..7) + the first cycles of column 1
     out.append("\n## column table (cycle from last pixel)\n")
     hdr = ["j", "cycle", "buf_bit_sel", "sel_WL", "ADC converts", "start", "tree_result_valid", "sel_BL",
            "sel_COL_MUX", "pulses", "dsa_clear", "act_start", "act_valid"]
     out.append("| " + " | ".join(hdr) + " |")
     L = inf["last_pixel"]
-    for c in range(inf["preload"], s0 + 18 + 1):
+    for c in range(inf["preload"], s0 + T_COL + 3):
         r = R[c]
         j = "pre" if c == inf["preload"] else str(c - s0)
         pl = int(r["wl_plane"])
         wl = "0" if int(r["wl_cnt"]) == 0 else f"b{pl}"
-        conv = wl if (c >= s0 and int(r["inf_bnd"]) == 0) else "-"
+        conv = wl if (s0 <= c < s0 + N_SWEEP) else "-"
         k = int(r["bl_colpos"])
         out.append("| " + " | ".join([j, str(c - L), r["bit_sel"], wl, conv, r["start"], r["tree_rv"],
                                        f"k={k}" if k >= 0 else "0", r["sel_col_mux"].upper(), MODE[r["pulses"]],
@@ -459,52 +464,48 @@ def compact_compute_table(R, inf):
 
     pre = inf["preload"]
     add(pre, pre, bit(R[pre]), "Preload: column 0 selected, mux input 0, mode still HIZ, no plane on the rows yet")
-    T = 18
+    T = T_COL
     for k in range(16):
         c0 = s0 + k * T
         if 3 <= k <= 14:
             if k == 3:
                 rows.append(f"| {c0 - L}-{s0 + 15 * T - 1 - L} | b7 ... b0 | k=3 ... 14 | 0008 ... 4000 | "
-                            "Same 18-cycle pattern for columns 3 to 14, sel_COL_MUX moves one bit per column |")
+                            "Same 8-cycle pattern for columns 3 to 14, back to back; sel_COL_MUX moves one bit per column |")
             continue
-        cg = [str(c - s0 - k * T) for c in range(c0, c0 + 8)]
         cl = cols(R[c0])[1]
         adcs = f"ADC g of each PE converts column 16g+{cl} ({cl}, {16+cl}, {32+cl}, {48+cl})"
         if k <= 1:
             for j in range(8):
                 r = R[c0 + j]
                 n = f"Bit b{r['wl_plane']} of all 256 pixels on the rows. {adcs}" if j == 0 else f"Bit b{r['wl_plane']}"
-                if j == 0:
-                    n += ". DSA accumulators cleared"
+                if j == 0 and k > 0:
+                    n += f". The tree adds b0 of column {k - 1} in parallel"
+                if r["dsa_clear"] == "1":
+                    n += f". DSA loads the first tree result of column {k}"
+                if r["act_start"] == "1":
+                    n += f". act_start: activation of column {k - 1}"
+                if r["act_valid"] == "1":
+                    n += f". act_valid: column {k - 1} stored"
                 add(c0 + j, c0 + j, bit(r), n)
         else:
-            add(c0, c0 + 7, "b7 to b0", f"8 bits, one per cycle. {adcs}")
-        # boundary: from j = 8 to the end of the column, grouped by selector value
-        a = c0 + 8
-        end = c0 + T - 1 if k < 15 else inf["idle"]
-        while a <= end:
-            b = a
-            key = lambda c: (bit(R[c]), R[c]["bl_colpos"], R[c]["sel_col_mux"])
-            while b + 1 <= end and key(b + 1) == key(a):
-                b += 1
-            r = R[a]
-            if int(r["bl_colpos"]) == cl:
-                ast = next(c for c in range(a, b + 1) if R[c]["act_start"] == "1")
-                note = (f"Boundary, conversions not used. Tree adds b0, then activation of column {cl} at cycle {ast - L}: "
-                        f"16 results, columns {cl}, {16+cl}, {32+cl}, {48+cl} of the 4 PEs")
-                if k == 15:
-                    note += ". Last column, so no move"
-                elif R[a]["wl_cnt"] != "0":
-                    note += f". {bit(r)} is back on the rows, ready for the next column"
-            elif int(r["bl_colpos"]) == cl + 1:
-                note = f"sel_BL and sel_COL_MUX move to column {cl + 1} together, 2 cycles to settle before its b7"
-            elif R[a]["wl_cnt"] != "0":
-                note = "INF over: sel_BL and sel_COL_MUX back to 0, mode back to HIZ"
-            else:
-                note = "sel_WL back to 0 one cycle later; all selectors idle"
-                b = a
-            add(a, b, bit(r), note)
-            a = b + 1
+            add(c0, c0 + 7, "b7 to b0", f"8 bits, one per cycle. {adcs}. Column {k - 1} finishes in parallel")
+    # tail after the last column: one row per cycle, described from the trace
+    for c in range(s0 + NCOL * T, inf["idle"] + 1):
+        r = R[c]
+        parts = [f"Mode {MODE[r['pulses']].split()[0]}"]
+        if r["start"] == "1":
+            parts.append("tree adds b0 of column 15")
+        if r["act_start"] == "1":
+            parts.append("act_start: activation of column 15")
+        if r["act_valid"] == "1":
+            parts.append("act_valid: column 15 stored")
+        if r["irq"] == "1" and R[c - 1]["irq"] != "1":
+            parts.append("irq: all 16 columns stored")
+        if r["compute_done"] == "1":
+            parts.append("compute_done")
+        if r["state"] != "S_COMPUTE":
+            parts.append(STATE_SHORT[r["state"]])
+        add(c, c, bit(r), ", ".join(parts))
     return rows
 
 

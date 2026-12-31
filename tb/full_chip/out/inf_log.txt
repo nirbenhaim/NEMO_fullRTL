@@ -1,6 +1,6 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=inf" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\inf.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\inf_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 09:36:58 on Dec 31,2026
+# Start time: 14:01:00 on Dec 31,2026
 # ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
@@ -47,26 +47,27 @@
 # SECTION inf | INF set A, pixel p = p
 # MARK pixel255_frame 972945000
 # MARK last_pixel_accept 976481000
-# ZOOM 976381000 979581000
+# ZOOM 976381000 977981000
 # CHECK PASS [inf | INF set A, pixel p = p] 257 frames accepted (start frame + 256 pixels)
-# CHECK PASS [inf | INF set A, pixel p = p] pulses = INF for 288 cycles without a gap (expected 288)
+# CHECK PASS [inf | INF set A, pixel p = p] pulses = INF for 129 cycles without a gap (expected 129)
 # CHECK PASS [inf | INF set A, pixel p = p] every INF cycle: right bit-plane on sel_WL, column on sel_BL and sel_COL_MUX (0 differ)
 # CHECK PASS [inf | INF set A, pixel p = p] strobes start = 128, dsa_clear = 16, act_start = 16 (expected 128, 16, 16)
+# CHECK PASS [inf | INF set A, pixel p = p] columns overlap: 15 of 15 act_start in the same cycle as the next column's dsa_clear (DSA load)
 # CHECK PASS [inf | INF set A, pixel p = p] all 16 trees: out_valid half a cycle after start (tree captures on the falling edge)
 # CHECK PASS [inf | INF set A, pixel p = p] all 16 chains: act_valid one cycle after act_start
 # CHECK PASS [inf | INF set A, pixel p = p] output buffer holds 16 columns, result_valid = 1
 # CHECK PASS [inf | INF set A, pixel p = p] irq rose once at the end
-# CHECK PASS [inf | INF set A, pixel p = p] all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 73728 ADC codes clipped)
+# CHECK PASS [inf | INF set A, pixel p = p] all 256 outputs = reference (0 differ; 1 at 255, 1 at 0; 0 of 33024 ADC codes clipped)
 # INFO [inf | INF set A, pixel p = p] out[64..79] = 64 65 66 67 68 69 70 108 72 73 74 75 76 77 78 79
-# MARK readback 979615000
+# MARK readback 978055000
 # CHECK PASS [inf | INF set A, pixel p = p] 256 results read over MISO (65 frames) = output buffer (0 differ)
 # CHECK PASS [inf | INF set A, pixel p = p] PISO: 2048 bits on piso_out after irq = output buffer, byte 255 bit 7 first
-# MARK piso_start 979321000
-# MARK readback_done 1226615000
+# MARK piso_start 977821000
+# MARK readback_done 1225055000
 # CHECK PASS [inf | INF set A, pixel p = p] output 71 = 108 (71 + pixel 37 = 108)
 # SECTION inf | done
-# RESULT inf PASS 12/12
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
-#    Time: 1226805 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 09:37:03 on Dec 31,2026, Elapsed time: 0:00:05
+# RESULT inf PASS 13/13
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(992)
+#    Time: 1225245 ns  Iteration: 1  Instance: /full_chip_modes_tb
+# End time: 14:01:02 on Dec 31,2026, Elapsed time: 0:00:02
 # Errors: 0, Warnings: 0

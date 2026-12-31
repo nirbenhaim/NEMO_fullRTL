@@ -35,19 +35,19 @@ PASS  [inf] 257 controller beats: 1 start + 256 pixels
 PASS  [inf] pixel k written to input-buffer entry k on its beat (buf_read_write = 1, buf_reg_add = k)
 PASS  [inf] inf_start with the last pixel (98830)
 PASS  [inf] preload 98831: mode HIZ, columns 0 on sel_BL, sel_COL_MUX = 0001, bit_sel = 7
-PASS  [inf] mode INF from 98832 for 288 cycles (16 x 18), no gap
-PASS  [inf] sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first)
-PASS  [inf] sel_BL: columns k, 16+k, 32+k, 48+k; k+1 in the last 2 boundary cycles
+PASS  [inf] mode INF from 98832 for 129 cycles (16 x 8 + 1), no gap
+PASS  [inf] sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first), columns back to back
+PASS  [inf] sel_BL: columns k, 16+k, 32+k, 48+k, held exactly 8 cycles; k+1 right after b0 of k
 PASS  [inf] sel_COL_MUX: one-hot k, switches on the same edge as sel_BL
-PASS  [inf] start (tree sample) in cycles 1..8: plane s sampled one cycle after its conversion
-PASS  [inf] tree_result_valid in cycles 1..8, from the falling edge of each start cycle (tree registers on the falling edge)
-PASS  [inf] dsa_clear in cycle 0 of every column
-PASS  [inf] act_start in cycle 9 = the rising edge after the 8th tree result
-PASS  [inf] act_valid in cycle 10 (act_sat latency 1)
-PASS  [inf] analog_data_clk: one rising edge in every INF cycle (288)
-PASS  [inf] compute_done at 99119 (last INF cycle), S_RESULT 99120, S_IDLE 99121
-PASS  [inf] irq at 99114, after the 16th column is stored
-PASS  [inf] selectors and sel_COL_MUX back to 0 after the sweep
+PASS  [inf] start (tree sample) in every cycle 1..128: plane s sampled one cycle after its conversion, also across the column switch
+PASS  [inf] tree_result_valid in cycles 1..128, from the falling edge of each start cycle (tree registers on the falling edge)
+PASS  [inf] dsa_clear in cycle 1 of every column, with its first tree result (DSA load)
+PASS  [inf] act_start in cycle 9 of column k (= cycle 1 of column k+1): the rising edge after the 8th tree result
+PASS  [inf] act_valid in cycle 10 of column k (act_sat latency 1)
+PASS  [inf] analog_data_clk: one rising edge in every INF cycle (129)
+PASS  [inf] compute_done at 98963 (last of the 4 tail cycles), S_RESULT 98964, S_IDLE 98965
+PASS  [inf] irq at 98964, after the 16th column is stored
+PASS  [inf] after the last tree sample: mode HIZ, sel_BL and sel_COL_MUX 0 from 98961, sel_WL 0 from 98962
 PASS  [all] analog_data_clk is 0 in the first half of every cycle
 PASS  [all] analog_data_clk is 0 in every HIZ cycle
 PASS  [entry] PROG SPI frame: 35 bits on mosi at the sclk rises = {host_data 0x03494705, cmd 010}
@@ -92,10 +92,10 @@ EVENTS: {
   "last_pixel": 98830,
   "preload": 98831,
   "inf_on": 98832,
-  "compute_done": 99119,
-  "irq": 99114,
-  "result": 99120,
-  "idle": 99121,
+  "compute_done": 98963,
+  "irq": 98964,
+  "result": 98964,
+  "idle": 98965,
   "beat_period": 380
  }
 }

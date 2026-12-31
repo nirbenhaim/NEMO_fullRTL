@@ -146,7 +146,7 @@ module full_pe_digital
         );
 
         dsa u_dsa (
-            .clk(clk), .rst_n(~(reset | dsa_clear)),       // as in sa_to_adder_tree_wrapper
+            .clk(clk), .rst_n(~reset), .dsa_clear(dsa_clear),  // as in sa_to_adder_tree_wrapper
             .tree_result_valid(out_valid[g]), .vec_in(sum[g*11 +: 11]),
             .acc_out(acc_out[g*ACC_WIDTH +: ACC_WIDTH]), .vec_out(vec_unused)
         );

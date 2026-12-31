@@ -84,8 +84,8 @@ add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {PISO ru
 add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {PISO bit counter} -radix unsigned {/full_chip_modes_tb/dut/u_wrapper/piso_cnt}
 add wave -noupdate -group {8 Wrapper: output buffer, MISO, PISO} -label {bits seen on piso_out} -radix hexadecimal {/full_chip_modes_tb/piso_cap}
 TreeUpdate [SetDefaultTree]
-WaveRestoreCursors {{pixel255_frame} {1130995 ns} 1} {{last_pixel_accept} {1134531 ns} 1} {{readback} {1137665 ns} 1} {{piso_start} {1137371 ns} 1} {{readback_done} {1384665 ns} 1} {{pixel255_frame} {2357465 ns} 1} {{last_pixel_accept} {2361001 ns} 1} {{readback} {2364135 ns} 1} {{piso_start} {2363841 ns} 1} {{readback_done} {2611135 ns} 1} {{pixel255_frame} {3583935 ns} 1} {{last_pixel_accept} {3587471 ns} 1} {{readback} {3590605 ns} 1} {{piso_start} {3590311 ns} 1} {{readback_done} {3837605 ns} 1}
+WaveRestoreCursors {{pixel255_frame} {1130995 ns} 1} {{last_pixel_accept} {1134531 ns} 1} {{readback} {1136105 ns} 1} {{piso_start} {1135871 ns} 1} {{readback_done} {1383105 ns} 1} {{pixel255_frame} {2355905 ns} 1} {{last_pixel_accept} {2359441 ns} 1} {{readback} {2361015 ns} 1} {{piso_start} {2360781 ns} 1} {{readback_done} {2608015 ns} 1} {{pixel255_frame} {3580815 ns} 1} {{last_pixel_accept} {3584351 ns} 1} {{readback} {3585925 ns} 1} {{piso_start} {3585691 ns} 1} {{readback_done} {3832925 ns} 1}
 configure wave -namecolwidth 460 -valuecolwidth 160 -justifyvalue left -signalnamewidth 0
 configure wave -snapdistance 10 -datasetprefix 0 -rowmargin 4 -childrowmargin 2 -timelineunits ns
-WaveRestoreZoom {1134431 ns} {1137631 ns}
+WaveRestoreZoom {1134431 ns} {1136031 ns}
 update

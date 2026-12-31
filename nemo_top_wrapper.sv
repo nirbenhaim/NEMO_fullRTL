@@ -198,6 +198,16 @@
 //       widths and same meaning as before (1..255, 0 = command ignored); the
 //       frame stays 35 bits.  The reserved-bits check now applies to READ and
 //       INF only.  Supersedes the pad parts of [38] and [52].
+//  [54] INF: 8-cycle columns, back to back (2026-12-31).  The digital chain
+//       of column k (tree of b0, last DSA step, act_sat, output write) runs
+//       in parallel with the conversions of column k+1, so sel_BL /
+//       sel_COL_MUX hold each column for exactly 8 cycles; the 10-cycle
+//       column boundary of [48] / [50] is removed.  dsa_clear now comes with
+//       the column's first tree result and makes the DSA LOAD it (dsa.sv);
+//       act_start comes in that same cycle.  The output-buffer column is
+//       counted here (cap_col), no longer taken from col_sel.  After the last
+//       column a 4-cycle tail (mode INF in its first cycle only).  One
+//       inference = 1 + 16 x 8 + 4 = 133 compute cycles (was 289).
 //
 //  CLEAN-UP – dead logic from Roman's interface review (2026-12)
 //  ──────────────────────────────────────────────────────────────
@@ -248,7 +258,7 @@
 //   INF   : {x, x, INF} then 256 frames {pixel_k, x, non-HIZ cmd}, in order
 //           (k = 0..255, pixel k → sel_WL bit k = SA k/16, row k%16, in all
 //           4 PEs; the address field is ignored) → 16 column positions x 8
-//           bit-planes (MSB first) = 1 + 288 compute cycles → 256 results
+//           bit-planes (MSB first) = 1 + 128 + 4 compute cycles ([54]) → 256 results
 //
 // =============================================================================
 
@@ -649,9 +659,10 @@ module nemo_top_wrapper #(
     //  DSA / Adder-tree coordination  (FIX #14)
     // =========================================================================
 
-    // dsa_clear (FIX #33): first cycle of every column position.  The DSA's
-    // accumulators are reused for each column, so they are cleared 16 times
-    // per inference, each time before the column's first tree result.
+    // dsa_clear (FIX #33, #54): with the first tree result of every column
+    // position.  The DSA's accumulators are reused for each column: dsa_clear
+    // makes the DSA LOAD that first result (acc <= sum) instead of shifting
+    // the previous column's acc, 16 times per inference.
     assign dsa_clear = ctrl_dsa_clear;
 
     // start (FIX #32/#47/#50): adder-tree sample strobe = controller
@@ -660,11 +671,14 @@ module nemo_top_wrapper #(
     // ADCs hold their codes).  One pulse per bit-step.
     assign start = ctrl_tree_start;
 
-    // act_start (FIX #26/#33): one cycle after the 8th tree_result_valid of a
-    // column.  All trees run in lock-step, so tree 0 is representative.  The
-    // count is cleared by dsa_clear at the start of every column.  The column
-    // position is latched with it, to address the output buffer when the
-    // activation result comes back.
+    // act_start (FIX #26/#33/#54): one cycle after the 8th tree_result_valid
+    // of a column, i.e. in the cycle where the DSA loads the next column's
+    // first result, so act_sat takes the final acc in that same edge.  All
+    // trees run in lock-step, so tree 0 is representative.  dsa_clear comes
+    // with the column's first result, so it restarts the count at 1.
+    // cap_col: column position of the next activation result, counted here
+    // (columns come back in order 0..15; the controller's column selectors
+    // have already moved on by the time column k finishes).
     always_ff @(posedge clk or negedge rst_n_clk) begin
         if (!rst_n_clk) begin
             tv_cnt    <= '0;
@@ -672,12 +686,14 @@ module nemo_top_wrapper #(
             cap_col   <= '0;
         end else begin
             act_start <= tree_result_valid[0] && (tv_cnt == PLANE_CNT_W'(NUM_PLANES - 1));
-            if (tree_result_valid[0] && (tv_cnt == PLANE_CNT_W'(NUM_PLANES - 1)))
-                cap_col <= ctrl_col_sel;
-            if (ctrl_dsa_clear)
+            if (tree_result_valid[0])
+                tv_cnt <= ctrl_dsa_clear ? PLANE_CNT_W'(1) : tv_cnt + 1'b1;   // wraps 7 -> 0
+            else if (ctrl_dsa_clear)
                 tv_cnt <= '0;
-            else if (tree_result_valid[0])
-                tv_cnt <= tv_cnt + 1'b1;              // wraps 7 -> 0
+            if (ctrl_inf_start)
+                cap_col <= '0;                        // new inference
+            else if (col_capture)
+                cap_col <= cap_col + 1'b1;            // wraps 15 -> 0
         end
     end
 

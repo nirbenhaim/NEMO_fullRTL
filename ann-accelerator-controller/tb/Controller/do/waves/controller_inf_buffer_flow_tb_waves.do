@@ -29,7 +29,7 @@ add wave -noupdate -divider {DUT_inf_sequencer}
 add wave -noupdate -radix unsigned $DUT/col_cnt
 add wave -noupdate -radix unsigned $DUT/step_cnt
 add wave -noupdate -radix unsigned $DUT/inf_cyc
-add wave -noupdate $DUT/inf_bnd
+add wave -noupdate $DUT/inf_tail
 add wave -noupdate -radix binary $DUT/col_oh
 add wave -noupdate $TB/tree_start
 
@@ -49,7 +49,7 @@ add wave -noupdate -radix unsigned $TB/buf_bit_sel
 add wave -noupdate -divider {controller_pkg_pulse_params}
 add wave -noupdate -decimal $PKG/pkg_PULSE_GAP
 add wave -noupdate -decimal $PKG/pkg_TINF
-add wave -noupdate -decimal $PKG/pkg_T_COL_BND
+add wave -noupdate -decimal $PKG/pkg_T_INF_TAIL
 add wave -noupdate -decimal $PKG/pkg_T_INF_COMPUTE
 
 configure wave -namecolwidth 280

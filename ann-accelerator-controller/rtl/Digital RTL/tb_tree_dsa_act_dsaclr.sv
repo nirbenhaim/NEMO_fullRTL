@@ -44,8 +44,9 @@ module tb_tree_dsa_act_dsaclr;
 
     dsa u_dsa (
         .clk               (clk),
-        .rst_n             (~(~rst_n | dsa_clear)),   // same as the wrapper
+        .rst_n             (rst_n),
         .tree_result_valid (out_valid),
+        .dsa_clear         (dsa_clear),               // same as the wrapper (a load since 2026-12-31)
         .vec_in            (sum),
         .acc_out           (acc_out),
         .vec_out           (vec_out)

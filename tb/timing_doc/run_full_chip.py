@@ -22,7 +22,7 @@ OUT = HERE / "out_full"
 sys.path.insert(0, str(HERE))
 import make_wave_widgets as mw  # noqa: E402
 
-T_COL, NCOL, NPLANE = 18, 16, 8
+T_COL, NCOL, NPLANE = 8, 16, 8   # 8-cycle columns, back to back
 PROBE_PE, PROBE_G = 1, 0
 
 
@@ -299,10 +299,10 @@ META = {
                       marks=[(0, "m-accept", "accept")]),
     "full_inf1_k7": dict(title="INF 1, column k=7 of PE 1: ADC codes, tree sum, DSA and activation from the RTL",
                          sub="Tree 4 = ADC 0 of the 16 SAs of PE 1 (output 71). Pixel p = p. Cycle 0 = first plane (b7) of k=7.",
-                         marks=[(0, "m-b7", "b7 of k=7"), (10, "m-act", "act_valid")]),
+                         marks=[(0, "m-b7", "b7 of k=7"), (8, "m-b7", "b7 of k=8"), (10, "m-act", "act_valid")]),
     "full_inf2_k10": dict(title="INF 2, column k=10 of PE 1: 4-bit pixels, so planes b7 to b4 are empty",
                           sub="Same tree 4 (output 74). Two of its 16 ADC inputs shown. Cycle 0 = first plane (b7) of k=10.",
-                          marks=[(0, "m-b7", "b7 of k=10"), (10, "m-act", "act_valid")]),
+                          marks=[(0, "m-b7", "b7 of k=10"), (8, "m-b7", "b7 of k=11"), (10, "m-act", "act_valid")]),
 }
 
 
@@ -377,15 +377,17 @@ def input_data(ck, ev, ref):
         planes, bad = 0, 0
         for s in sels:
             d = int(s["cyc"]) - on
-            if s["phase"] != ph or not 0 <= d < 288:
+            if s["phase"] != ph or not 0 <= d <= NCOL * T_COL:
                 continue
-            j = d % 18
-            b = 7 - j if j < 8 else 7
+            # 16 x 8 plane cycles back to back, then the tree-sample cycle of
+            # the last b0 (rows already on b7)
+            b = 7 - d % T_COL if d < NCOL * T_COL else 7
             want = int(plane_bits(pix, b), 2)
             bad += int(s["sel_wl"], 16) != want
-            planes += j < 8
+            planes += d < NCOL * T_COL
         ck(ph, planes == 128 and bad == 0,
-           f"sel_WL = bit-plane of the 256 pixels in all 288 INF cycles ({planes} plane cycles, {bad} differ)")
+           f"sel_WL = bit-plane of the 256 pixels in all 129 INF cycles, 8 per column back to back "
+           f"({planes} plane cycles, {bad} differ)")
 
         out.append(f"## INF {n}: pixel frames\n")
         out.append("| Pixel k | Word line (SA, ROW) | Value | Bits b7..b0 | host_data | cmd | 35-bit frame |")

@@ -1,6 +1,6 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=busy_frame" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\busy_frame.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\busy_frame_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 09:38:08 on Dec 31,2026
+# Start time: 14:01:38 on Dec 31,2026
 # ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
@@ -73,7 +73,7 @@
 # CHECK PASS [busy_frame | After idle, the PROG of the other cell is accepted] no op_done timeout
 # SECTION busy_frame | done
 # RESULT busy_frame PASS 16/16
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(992)
 #    Time: 18045 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 09:38:10 on Dec 31,2026, Elapsed time: 0:00:02
+# End time: 14:01:38 on Dec 31,2026, Elapsed time: 0:00:00
 # Errors: 0, Warnings: 0

@@ -1,7 +1,10 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=prog" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\prog.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\prog_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 09:36:43 on Dec 31,2026
-# ** Note: (vsim-8009) Loading existing optimized design _opt1
+# Start time: 14:00:52 on Dec 31,2026
+# ** Note: (vsim-3813) Design is being optimized due to module recompilation...
+# ** Warning: (vopt-10908) Some optimizations are turned off because the +acc switch is in effect.
+# ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
+# ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=1.
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
 # //
@@ -62,7 +65,7 @@
 # CHECK PASS [prog | PROG 3 pulses x 5 cycles, cell 0 -> 3] no op_done timeout
 # SECTION prog | done
 # RESULT prog PASS 10/10
-# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
+# ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(992)
 #    Time: 4285 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 09:36:45 on Dec 31,2026, Elapsed time: 0:00:02
-# Errors: 0, Warnings: 0
+# End time: 14:00:54 on Dec 31,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 1

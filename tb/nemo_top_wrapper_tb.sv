@@ -29,10 +29,10 @@
 //       frames over SPI, then 16 column positions x 8 bit-planes of TINF = 1
 //       cycle (one ADC conversion), mode INF for the whole sweep.  Checked
 //       every INF cycle: sel_BL = columns k, 16+k, 32+k, 48+k of every PE
-//       (held for 8 planes, k+1 in the last T_COL_ADV boundary cycles),
+//       (held for exactly 8 planes, columns back to back),
 //       sel_COL_MUX = one-hot k (= the column-mux input of those columns, equal to
 //       every 16-column group of sel_BL), sel_WL = plane b7..b0 of every
-//       pixel.  Also checked: one INF run of 16 x 18 cycles, number and
+//       pixel.  Also checked: one INF run of 16 x 8 + 1 cycles, number and
 //       timing of start / dsa_clear / tree_result_valid / act_start, and all
 //       256 outputs against an independent reference (LSB-first sum of per-SA
 //       7-bit-clipped tree results).
@@ -66,10 +66,14 @@
 //                      yf_cell[pe,s,r,g*16+k] * sel_WL[s*16+r], 127)
 //
 // Mock digital datapath (Roman's blocks, behavioural):
-//   adder tree : on 'start' samples the 16 held ADC codes of each tree, sums them;
-//                tree_result_valid TREE_LATENCY (= T_INF_TREE = 1) cycles later
-//   DSA        : sync clear on dsa_clear; acc <= (acc << 1) + tree on
-//                tree_result_valid (MSB-first accumulation)
+//   adder tree : registers on the FALLING edge (addr_tree_Nir_flow since
+//                2026-12-30): with 'start' high it samples the 16 held ADC
+//                codes of each tree and sums them; tree_result_valid follows
+//                start by half a cycle
+//   DSA        : at the rising edge, on tree_result_valid acc <= (acc << 1) +
+//                tree (MSB-first accumulation); with dsa_clear it LOADS the
+//                tree result instead (acc <= tree; dsa.sv since 2026-12-31),
+//                dsa_clear alone clears
 //   act_sat    : on act_start, ACT_LATENCY cycles later act_out = sat8(acc >>
 //                ACT_SHIFT) for all 16 trees, act_valid high for 4 cycles
 //
@@ -92,7 +96,7 @@ module nemo_top_wrapper_tb;
     localparam time CLK_HALF  = 5ns;    // 100 MHz simulation clock (all checks in cycles)
     localparam time SCLK_HALF = 50ns;   // 10 MHz SPI clock (asynchronous to clk)
     localparam int  TREE_LATENCY     = T_INF_TREE;   // adder tree: start -> tree_result_valid
-    localparam int  ACT_LATENCY      = 2;            // act_start -> act_valid (within T_COL_ACT)
+    localparam int  ACT_LATENCY      = 1;            // act_start -> act_valid (act_sat register)
     localparam int  ACT_SHIFT        = 10;           // mock requantisation: act = sat8(acc >> 10)
     localparam int  OP_DONE_TO       = 1000;    // shortened watchdogs for simulation
     localparam int  COLLECT_TO       = 20000;   // > one SPI frame (~390 clk)
@@ -243,8 +247,8 @@ module nemo_top_wrapper_tb;
     //--------------------------------------------------------------------------
     // Mock digital datapath (Roman): 16 adder trees + DSA + act_sat
     //--------------------------------------------------------------------------
-    logic [TREE_LATENCY:0]   tree_pipe = '0;   // [L-1] = start delayed L cycles (any L >= 1)
-    int                      tree_val [TREE_LATENCY][NUM_TREES];
+    logic                    tree_v   = 1'b0;  // tree out_valid (falling-edge register)
+    int                      tree_val [NUM_TREES];
     logic [ACC_WIDTH-1:0]    acc_m    [NUM_TREES];
     // ADC sample-and-hold: rows / column position of the last INF cycle
     logic [NUM_WL-1:0]       adc_wl = '0;
@@ -252,26 +256,27 @@ module nemo_top_wrapper_tb;
 
     initial for (int t = 0; t < NUM_TREES; t++) acc_m[t] = '0;
 
-    always @(posedge clk) begin
-        // DSA first (uses the tree output of the previous cycle):
-        // sync clear, MSB-first shift-and-add on each tree result
-        if (dsa_clear)
-            for (int t = 0; t < NUM_TREES; t++) acc_m[t] <= '0;
-        else if (tree_result_valid[0])
-            for (int t = 0; t < NUM_TREES; t++)
-                acc_m[t] <= (acc_m[t] << 1) + ACC_WIDTH'(tree_val[TREE_LATENCY-1][t]);
-        // adder tree: sample the held ADC codes on start, result TREE_LATENCY cycles later
-        for (int s = TREE_LATENCY - 1; s > 0; s--) tree_val[s] = tree_val[s-1];
+    // adder tree: falling edge, samples the held ADC codes while start is high
+    always @(negedge clk) begin
         if (start)
-            for (int t = 0; t < NUM_TREES; t++) tree_val[0][t] = tree_sum(t, adc_k, adc_wl);
-        tree_pipe <= {tree_pipe[TREE_LATENCY-1:0], start};
+            for (int t = 0; t < NUM_TREES; t++) tree_val[t] <= tree_sum(t, adc_k, adc_wl);
+        tree_v <= start;
+    end
+
+    always @(posedge clk) begin
+        // DSA: MSB-first shift-and-add on each tree result; dsa_clear = load
+        if (tree_result_valid[0])
+            for (int t = 0; t < NUM_TREES; t++)
+                acc_m[t] <= (dsa_clear ? '0 : (acc_m[t] << 1)) + ACC_WIDTH'(tree_val[t]);
+        else if (dsa_clear)
+            for (int t = 0; t < NUM_TREES; t++) acc_m[t] <= '0;
         // ADCs convert while the mode is INF and hold the last code
         if (pulses == P_INF) begin
             adc_wl = sel_WL;
             adc_k  = lsb_idx(NUM_WL'(sel_COL_MUX));    // 16:1 column-mux select (muxes in front of the ADCs)
         end
     end
-    assign tree_result_valid = {NUM_TREES{tree_pipe[TREE_LATENCY-1]}};
+    assign tree_result_valid = {NUM_TREES{tree_v}};
     always_comb for (int t = 0; t < NUM_TREES; t++) acc_out[t*ACC_WIDTH +: ACC_WIDTH] = acc_m[t];
 
     function automatic logic [7:0] sat8(input longint v);
@@ -514,17 +519,22 @@ module nemo_top_wrapper_tb;
         if (watch_inf) begin
             if (pulses == P_INF) begin
                 int k, c, b, kc;
-                k  = inf_idx / T_INF_COLUMN;                             // column position
-                c  = inf_idx % T_INF_COLUMN;                             // cycle in the column
-                // columns k (k+1 in the last T_COL_ADV boundary cycles) of every group / PE
-                kc = (c >= T_INF_COLUMN - T_COL_ADV && k < NUM_COL_POS - 1) ? k + 1 : k;
+                bit tail;
+                // 16 columns of 8 planes back to back, then one tail cycle in
+                // which the tree samples b0 of column 15 (column 15, plane b7)
+                tail = (inf_idx >= NUM_COL_POS * T_INF_COLUMN);
+                k  = tail ? NUM_COL_POS - 1 : inf_idx / T_INF_COLUMN;    // column position
+                c  = tail ? -1 : inf_idx % T_INF_COLUMN;                 // cycle in the column
+                kc = k;                                                  // columns k of every group / PE
                 if (sel_BL !== col_pattern(kc)) col_err++;
                 // Column-mux select: one-hot k, and mux input j of ADC g of PE pe
                 // selected exactly when its column pe*64 + g*16 + j is on sel_BL
                 if (sel_COL_MUX !== NUM_COL_POS'(1) << kc) adc_sel_err++;
                 for (int grp = 0; grp < NUM_BL / NUM_COL_POS; grp++)
                     if (sel_BL[grp*NUM_COL_POS +: NUM_COL_POS] !== sel_COL_MUX) adc_bl_err++;
-                if (c < WIN_CYC_PER_COL) begin                           // plane window
+                if (tail) begin
+                    if (sel_WL !== plane_of(ACT_WIDTH - 1)) plane_err++;
+                end else if (c < WIN_CYC_PER_COL) begin                  // plane window
                     b = (ACT_WIDTH - 1) - c / TINF;                      // MSB first
                     if (sel_WL !== plane_of(b)) begin
                         plane_err++;
@@ -533,10 +543,11 @@ module nemo_top_wrapper_tb;
                     end
                     win_cyc++;
                 end
-                // dsa_clear in the first cycle of each column; start in the
-                // first cycle after each plane window
-                if (dsa_clear !== (c == 0)) dsa_clear_ctx_err++;
-                if (start !== (c >= TINF && c <= WIN_CYC_PER_COL && c % TINF == 0)) start_ctx_err++;
+                // start in the first cycle after each plane window (also
+                // across the column switch and in the tail); dsa_clear with
+                // the first start of each column (the DSA loads it)
+                if (dsa_clear !== (!tail && c == TINF)) dsa_clear_ctx_err++;
+                if (start !== (tail || (c % TINF == 0 && (c >= TINF || k != 0)))) start_ctx_err++;
                 inf_idx++;
             end else begin
                 if (dsa_clear) dsa_clear_ctx_err++;
@@ -549,6 +560,14 @@ module nemo_top_wrapper_tb;
                 if (dut.ctrl_col_sel !== col_q + 1'b1 && dut.ctrl_col_sel !== '0) col_hold_err++;
                 col_q = dut.ctrl_col_sel;
             end
+            if (act_start) begin
+                act_start_cnt++;
+                t_act_start = cyc;
+                // one cycle after the 8th tree result of the column (checked
+                // before this cycle's updates: the next column's first result
+                // and dsa_clear come in this same cycle)
+                if (!(tv_in_col == ACT_WIDTH && t_act_start - t_last_tv == 1)) act_start_ctx_err++;
+            end
             if (dsa_clear) tv_in_col = 0;
             if (start) begin
                 if (start_cnt == 0) t_first_start = cyc;
@@ -558,12 +577,6 @@ module nemo_top_wrapper_tb;
                 tv_cnt++;
                 tv_in_col++;
                 t_last_tv = cyc;
-            end
-            if (act_start) begin
-                act_start_cnt++;
-                t_act_start = cyc;
-                // one cycle after the 8th tree result of the column
-                if (!(tv_in_col == ACT_WIDTH && t_act_start - t_last_tv == 1)) act_start_ctx_err++;
             end
         end
 
@@ -588,7 +601,7 @@ module nemo_top_wrapper_tb;
         check(inf_start_cnt == 1 && inf_start_ctx_err == 0,
               $sformatf("%s: inf_start once, at acceptance of pixel 255", tag));
         check(inf_pulses == 1 && inf_pw_err == 0 && inf_idx == T_INF_MODE,
-              $sformatf("%s: mode INF held for the whole sweep: one run of %0d cycles (16 x %0d)", tag,
+              $sformatf("%s: mode INF held for the whole sweep: one run of %0d cycles (16 x %0d + 1)", tag,
                         inf_idx, T_INF_COLUMN));
         check(win_cyc == NUM_COL_POS * WIN_CYC_PER_COL,
               $sformatf("%s: %0d plane-window cycles = 16 columns x 8 planes x %0d", tag, win_cyc, TINF));
@@ -600,7 +613,7 @@ module nemo_top_wrapper_tb;
               $sformatf("%s: column position advanced 0 -> 15 in steps of 1 (%0d changes incl. return to 0)", tag, col_changes));
         check(lane_idle_err == 0, $sformatf("%s: sel_WL = 0 outside the inference", tag));
         check(dsa_clear_cnt == NUM_COL_POS && dsa_clear_ctx_err == 0,
-              $sformatf("%s: dsa_clear %0d times, each in the first array-read cycle of a column", tag, dsa_clear_cnt));
+              $sformatf("%s: dsa_clear %0d times, each with the first start of a column (DSA load)", tag, dsa_clear_cnt));
         check(start_cnt == STEPS_PER_INF && start_ctx_err == 0,
               $sformatf("%s: start %0d times, each in the first cycle after a plane window", tag, start_cnt));
         check(t_first_start - t_first_inf == INF_TREE_START_CYC,
@@ -613,8 +626,8 @@ module nemo_top_wrapper_tb;
         check(compute_done_cnt == 1, $sformatf("%s: compute_done once", tag));
         // S_COMPUTE = T_INF_PRE lane-preload cycle(s) + 16 columns; measured from the first INF pulse
         check(t_compute_done - t_first_inf == T_INF_COMPUTE - T_INF_PRE - 1,
-              $sformatf("%s: column sweep %0d cycles (16 x %0d = %0d, after %0d preload)", tag,
-                        t_compute_done - t_first_inf + 1, T_INF_COLUMN, T_INF_COMPUTE - T_INF_PRE, T_INF_PRE));
+              $sformatf("%s: column sweep + tail %0d cycles (16 x %0d + %0d = %0d, after %0d preload)", tag,
+                        t_compute_done - t_first_inf + 1, T_INF_COLUMN, T_INF_TAIL, T_INF_COMPUTE - T_INF_PRE, T_INF_PRE));
         check(dut.result_reg === exp_out,
               $sformatf("%s: output buffer = independent reference for all %0d outputs", tag, NUM_OUTPUTS));
         if (dut.result_reg !== exp_out) begin
