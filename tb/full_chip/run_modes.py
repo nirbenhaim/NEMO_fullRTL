@@ -72,6 +72,12 @@ GROUPS = [
         (W + "/host_valid", "host_valid", None),
         (W + "/host_cmd", "host_cmd", "binary"),
         (W + "/host_data", "host_data", "hexadecimal"),
+        (W + "/host_data[31:24]", "host_data[31:24] pulse_num (PROG/ERASE) | pixel (INF) | exp. weight in [27:24] (READ)", "unsigned"),
+        (W + "/host_data[23:22]", "host_data[23:22] PE", "unsigned"),
+        (W + "/host_data[21:18]", "host_data[21:18] SA", "unsigned"),
+        (W + "/host_data[17:14]", "host_data[17:14] ROW", "unsigned"),
+        (W + "/host_data[13:8]", "host_data[13:8] COL", "unsigned"),
+        (W + "/host_data[7:0]", "host_data[7:0] pulse_width (PROG/ERASE) | reserved, 0 (READ/INF)", "unsigned"),
         (W + "/host_pulse_num", "host_pulse_num", "unsigned"),
         (W + "/host_pulse_width", "host_pulse_width", "unsigned"),
         (W + "/pi_valid_out", "pi_valid_out (word OK)", None),
@@ -164,15 +170,15 @@ EXPAND = {
 def wave_do(test, marks, zoom):
     lines = ["onerror {resume}", "quietly WaveActivateNextPane {} 0"]
     for name, sigs in GROUPS:
-        exp = "-expand " if name[0] in EXPAND.get(test, set()) | {"0"} else ""
+        exp = "-expand " if name[0] in EXPAND.get(test, set()) | {"0", "2"} else ""
         for path, label, radix in sigs:
             r = f"-radix {radix} " if radix else ""
-            lines.append(f"add wave -noupdate {exp}-group {{{name}}} -label {{{label}}} {r}{path}")
+            lines.append(f"add wave -noupdate {exp}-group {{{name}}} -label {{{label}}} {r}{{{path}}}")
     lines.append("TreeUpdate [SetDefaultTree]")
     cur = [f"{{{{{k}}} {{{v} ns}} 1}}" for k, v in marks if k != "reset_done"]
     if cur:
         lines.append("WaveRestoreCursors " + " ".join(cur))
-    lines.append("configure wave -namecolwidth 300 -valuecolwidth 160 -justifyvalue left -signalnamewidth 0")
+    lines.append("configure wave -namecolwidth 460 -valuecolwidth 160 -justifyvalue left -signalnamewidth 0")
     lines.append("configure wave -snapdistance 10 -datasetprefix 0 -rowmargin 4 -childrowmargin 2 -timelineunits ns")
     if zoom:
         lines.append(f"WaveRestoreZoom {{{zoom[0]} ns}} {{{zoom[1]} ns}}")

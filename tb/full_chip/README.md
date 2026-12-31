@@ -117,7 +117,9 @@ The signals are grouped in the order the data moves:
 
 0. Test: current test step, clk cycle, `op_done` model
 1. Chip pads: host SPI, irq, `piso_out`
-2. Wrapper: SPI frame to command
+2. Wrapper: SPI frame to command, with `host_data` also split into its fields
+   (`[31:24]` pulse_num / pixel / READ weight, `[23:22]` PE, `[21:18]` SA,
+   `[17:14]` ROW, `[13:8]` COL, `[7:0]` pulse_width / reserved); open in every test
 3. Wrapper: input buffer
 4. Controller: states, accept, busy, READ result, column position, watchdog counter, error flag
 5. Analog interface (wrapper ↔ analog core): `pulses`, `analog_data_clk`,

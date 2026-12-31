@@ -1,6 +1,6 @@
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c work.full_chip_modes_tb -voptargs="+acc" "+MODE=timeout_op_done" -wlf C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\timeout_op_done.wlf -l C:\Users\nir.ben-haim\OneDrive - Technion\Desktop\Nir\master\NEMO\NEMO P2\simulator + waves\NEMO_RTL\tb\full_chip\out\timeout_op_done_log.txt -do "log -r /*; run -all; quit -f" 
-# Start time: 23:01:15 on Dec 30,2026
+# Start time: 09:37:22 on Dec 31,2026
 # ** Note: (vsim-8009) Loading existing optimized design _opt1
 # //  Questa Altera Starter FPGA Edition-64
 # //  Version 2025.2 win64 May 31 2025
@@ -76,5 +76,5 @@
 # RESULT timeout_op_done PASS 19/19
 # ** Note: $finish    : tb/full_chip/full_chip_modes_tb.sv(987)
 #    Time: 146275 ns  Iteration: 1  Instance: /full_chip_modes_tb
-# End time: 23:01:16 on Dec 30,2026, Elapsed time: 0:00:01
+# End time: 09:37:24 on Dec 31,2026, Elapsed time: 0:00:02
 # Errors: 0, Warnings: 0
