@@ -390,13 +390,13 @@ PASS 10_ERASE
 //==============================================================================
 // 11_RSVD_REJECT  (non-zero reserved bits host_data[7:0]=0x01 -> expect reject)
 //==============================================================================
-  // Host packet: host_cmd=CMD_PROG (010)
+  // Host packet: host_cmd=CMD_READ (001)
   //   host_data:
   //     00000101-10-1011-0110-101010-00000001
   //     data[7:0] - PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0] - rsvd[7:0]
   //   host_data (hex): 0x05adaa01
   // PI -> controller:
-  //   valid=0  data(bin)=00000101  cmd=CMD_PROG (010)
+  //   valid=0  data(bin)=00000101  cmd=CMD_READ (001)
   //   address[15:0]:
   //     10-1011-0110-101010
   //     PE[1:0] - SA[3:0] - ROW[3:0] - COL[5:0]

@@ -158,19 +158,19 @@ def check_all(R):
             errs["col"] += I(c, "bl_colpos") != colpos
             errs["adc"] += S(c, "sel_col_mux") != f"{1 << colpos:04x}"
             errs["start"] += (S(c, "start") == "1") != (1 <= j <= 8)
-            errs["tree"] += (S(c, "tree_rv") == "1") != (2 <= j <= 9)
+            errs["tree"] += (S(c, "tree_rv") == "1") != (1 <= j <= 8)
             errs["dsa"] += (S(c, "dsa_clear") == "1") != (j == 0)
-            errs["act"] += (S(c, "act_start") == "1") != (j == 10)
-            errs["actv"] += (S(c, "act_valid") == "1") != (j == 11)
+            errs["act"] += (S(c, "act_start") == "1") != (j == 9)
+            errs["actv"] += (S(c, "act_valid") == "1") != (j == 10)
             errs["aclk"] += S(c, "aclk_h2") != "1"
     ck("inf", errs["plane"] == 0, "sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB first)")
     ck("inf", errs["col"] == 0, "sel_BL: columns k, 16+k, 32+k, 48+k; k+1 in the last 2 boundary cycles")
     ck("inf", errs["adc"] == 0, "sel_COL_MUX: one-hot k, switches on the same edge as sel_BL")
     ck("inf", errs["start"] == 0, "start (tree sample) in cycles 1..8: plane s sampled one cycle after its conversion")
-    ck("inf", errs["tree"] == 0, "tree_result_valid in cycles 2..9 (1-cycle adder tree)")
+    ck("inf", errs["tree"] == 0, "tree_result_valid in cycles 1..8, from the falling edge of each start cycle (tree registers on the falling edge)")
     ck("inf", errs["dsa"] == 0, "dsa_clear in cycle 0 of every column")
-    ck("inf", errs["act"] == 0, "act_start in cycle 10 = one cycle after the 8th tree result")
-    ck("inf", errs["actv"] == 0, "act_valid in cycle 11 (act_sat latency 1)")
+    ck("inf", errs["act"] == 0, "act_start in cycle 9 = the rising edge after the 8th tree result")
+    ck("inf", errs["actv"] == 0, "act_valid in cycle 10 (act_sat latency 1)")
     ck("inf", errs["aclk"] == 0, "analog_data_clk: one rising edge in every INF cycle (288)")
     cdn = next(c for c in cyc if S(c, "compute_done") == "1")
     ck("inf", cdn == s0 + T_INF_MODE - 1 and S(cdn + 1, "state") == "S_RESULT" and S(cdn + 2, "state") == "S_IDLE",
@@ -367,8 +367,8 @@ def questa_do(name, a, b, keys):
 # 35-bit SPI frame of the PROG command, and tables for the document
 # ----------------------------------------------------------------------------
 FIELDS = [  # name, frame msb, frame lsb (frame bit = host_data bit + 3)
-    ("payload", 34, 27), ("PE", 26, 25), ("SA", 24, 21), ("ROW", 20, 17),
-    ("COL", 16, 11), ("reserved", 10, 3), ("cmd", 2, 0)]
+    ("pulse_num", 34, 27), ("PE", 26, 25), ("SA", 24, 21), ("ROW", 20, 17),
+    ("COL", 16, 11), ("pulse_width", 10, 3), ("cmd", 2, 0)]
 
 
 def spi_frame(R, res, ck):

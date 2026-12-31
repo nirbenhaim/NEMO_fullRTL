@@ -28,8 +28,9 @@
 //   cell             : +1 per PROG pulse, -1 per ERASE pulse
 //   weight_read_data : the selected cell
 // Mock digital datapath (same latencies as Digital RTL addr_tree_Nir_flow /
-// act_sat): tree_result_valid = start delayed 1 cycle; act_valid =
-// act_start delayed 1 cycle (one cycle wide).
+// act_sat): tree_result_valid = start delayed half a cycle (the tree
+// registers on the falling clk edge); act_valid = act_start delayed 1 cycle
+// (one cycle wide).
 //------------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -135,10 +136,8 @@ module nemo_timing_scenario_tb;
     //--------------------------------------------------------------------------
     // Mock digital datapath (latencies of addr_tree_Nir_flow / act_sat)
     //--------------------------------------------------------------------------
-    always @(posedge clk) begin
-        tree_result_valid <= {NUM_TREES{start}};
-        act_valid         <= {NUM_TREES{act_start}};
-    end
+    always @(negedge clk) tree_result_valid <= {NUM_TREES{start}};   // tree: falling edge
+    always @(posedge clk) act_valid         <= {NUM_TREES{act_start}}; // act_sat: rising edge
     always_comb for (int t = 0; t < NUM_TREES; t++) act_out[t*ACT_WIDTH +: ACT_WIDTH] = ACT_WIDTH'(t);
 
     //--------------------------------------------------------------------------

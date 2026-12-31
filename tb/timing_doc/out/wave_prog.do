@@ -6,8 +6,8 @@ add wave -noupdate scenario:/nemo_timing_scenario_tb/clk
 add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/host_cmd
 add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/host_data
 add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/ctrl_valid
-add wave -noupdate scenario:/nemo_timing_scenario_tb/pulse_num
-add wave -noupdate scenario:/nemo_timing_scenario_tb/pulse_width
+add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/host_pulse_num
+add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/host_pulse_width
 add wave -noupdate scenario:/nemo_timing_scenario_tb/op_done
 add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/u_ann_controller/state
 add wave -noupdate scenario:/nemo_timing_scenario_tb/dut/u_ann_controller/pe_state

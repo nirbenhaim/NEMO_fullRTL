@@ -12,7 +12,7 @@ OUT = Path(__file__).resolve().parent / "out"
 # markers (cycle, id, words)
 META = {
     "entry": dict(ref="accept", title="A command is accepted 3 clk cycles after the last SPI clock edge",
-                  sub="PROG frame, last 4 of its 35 bits. host_data = 0x0049_4700 (PE 1, SA 2, ROW 5, COL 7), cmd = 010. Cycle 0 = accept.",
+                  sub="PROG frame, last 4 of its 35 bits. host_data = 0x0349_4705 (pulse_num 3, PE 1, SA 2, ROW 5, COL 7, pulse_width 5), cmd = 010. Cycle 0 = accept.",
                   marks=[(-3, "m-last-sclk", "last sclk rise"), (0, "m-accept", "accept")]),
     "prog": dict(ref="accept", title="PROG: 3 pulses of 5 cycles, started by op_done, selectors held throughout",
                  sub="pulse_num = 3, pulse_width = 5, cell PE 1, SA 2, ROW 5, COL 7: sel_WL bit 37, sel_BL bit 71. Cycle 0 = accept.",
@@ -123,7 +123,7 @@ def build_spi(d=None, title=None, sub=None, payload_word="payload (weight)", cmd
     bits = d["bits"]
     x0, x1 = 24, 976
     cw = (x1 - x0) / 35
-    words = {"payload": payload_word, "PE": "PE", "SA": "SA", "ROW": "ROW", "COL": "COL",
+    words = {"payload": payload_word, "pulse_num": "pulse_num", "pulse_width": "pulse_width", "PE": "PE", "SA": "SA", "ROW": "ROW", "COL": "COL",
              "reserved": "reserved", "cmd": "cmd"}
     fields = []
     for i, (nm, f) in enumerate(d["fields"].items()):
@@ -134,7 +134,7 @@ def build_spi(d=None, title=None, sub=None, payload_word="payload (weight)", cmd
         title = "The 35-bit SPI frame of the PROG command, as sampled on mosi"
     if sub is None:
         sub = (f"MSB first, one bit per sclk rise. Frame = host_data 0x{d['host_data'][:4]}_{d['host_data'][4:]} "
-               f"followed by cmd 010 = 0x{d['frame']} (35 bits).")
+               f"followed by cmd 010 = 0x{d['frame'][0]}_{d['frame'][1:5]}_{d['frame'][5:]} (35 bits).")
     code = (
         f"export default () => <claude.Visualize data-claude-component='{slug}' "
         "sources={{bits:{kind:'data', data:[" + data + "]}, fields:{kind:'data', data:[" + ",".join(fields) + "]}}}>"

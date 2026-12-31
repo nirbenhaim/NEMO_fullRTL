@@ -8,7 +8,7 @@ PASS  [entry] cyc 1550: frame_done_clk at 1549, host_valid + ctrl_valid at 1550 
 PASS  [entry] cyc 1550: controller leaves S_IDLE and raises busy at 1551 (1 cycle after accept)
 PASS  [prog] selectors one-hot at the cell from 369: sel_WL[37] (SA 2 * 16 + ROW 5), sel_BL[71] (PE 1 * 64 + COL 7)
 PASS  [prog] PE_HIZ at accept+1 (mode HIZ), PE_SELECT at accept+2
-PASS  [prog] pads at accept 368: pulse_num = 3, pulse_width = 5 (latched with the command)
+PASS  [prog] frame fields at accept 368: pulse_num = 3, pulse_width = 5 (latched with the command)
 PASS  [prog] first pulse starts at 372, the cycle after op_done in PE_SELECT (371)
 PASS  [prog] 3 pulses of 5 cycles with 1 HIZ gap: train = 17 cycles
 PASS  [prog] analog_data_clk: 15 rising edges = 3 x 5 mode cycles
@@ -18,7 +18,7 @@ PASS  [prog] selectors released at 393, one cycle after S_IDLE (mode already HIZ
 PASS  [prog] busy low with S_IDLE
 PASS  [erase] selectors one-hot at the cell from 763: sel_WL[37] (SA 2 * 16 + ROW 5), sel_BL[71] (PE 1 * 64 + COL 7)
 PASS  [erase] PE_HIZ at accept+1 (mode HIZ), PE_SELECT at accept+2
-PASS  [erase] pads at accept 762: pulse_num = 2, pulse_width = 2 (latched with the command)
+PASS  [erase] frame fields at accept 762: pulse_num = 2, pulse_width = 2 (latched with the command)
 PASS  [erase] first pulse starts at 766, the cycle after op_done in PE_SELECT (765)
 PASS  [erase] 2 pulses of 2 cycles with 1 HIZ gap: train = 5 cycles
 PASS  [erase] analog_data_clk: 4 rising edges = 2 x 2 mode cycles
@@ -40,17 +40,17 @@ PASS  [inf] sel_WL: plane 7-j in column cycle j = 0..7 (one cycle per plane, MSB
 PASS  [inf] sel_BL: columns k, 16+k, 32+k, 48+k; k+1 in the last 2 boundary cycles
 PASS  [inf] sel_COL_MUX: one-hot k, switches on the same edge as sel_BL
 PASS  [inf] start (tree sample) in cycles 1..8: plane s sampled one cycle after its conversion
-PASS  [inf] tree_result_valid in cycles 2..9 (1-cycle adder tree)
+PASS  [inf] tree_result_valid in cycles 1..8, from the falling edge of each start cycle (tree registers on the falling edge)
 PASS  [inf] dsa_clear in cycle 0 of every column
-PASS  [inf] act_start in cycle 10 = one cycle after the 8th tree result
-PASS  [inf] act_valid in cycle 11 (act_sat latency 1)
+PASS  [inf] act_start in cycle 9 = the rising edge after the 8th tree result
+PASS  [inf] act_valid in cycle 10 (act_sat latency 1)
 PASS  [inf] analog_data_clk: one rising edge in every INF cycle (288)
 PASS  [inf] compute_done at 99119 (last INF cycle), S_RESULT 99120, S_IDLE 99121
-PASS  [inf] irq at 99115, after the 16th column is stored
+PASS  [inf] irq at 99114, after the 16th column is stored
 PASS  [inf] selectors and sel_COL_MUX back to 0 after the sweep
 PASS  [all] analog_data_clk is 0 in the first half of every cycle
 PASS  [all] analog_data_clk is 0 in every HIZ cycle
-PASS  [entry] PROG SPI frame: 35 bits on mosi at the sclk rises = {host_data 0x00494700, cmd 010}
+PASS  [entry] PROG SPI frame: 35 bits on mosi at the sclk rises = {host_data 0x03494705, cmd 010}
 
 SUMMARY: 53 passed, 0 failed
 
@@ -93,7 +93,7 @@ EVENTS: {
   "preload": 98831,
   "inf_on": 98832,
   "compute_done": 99119,
-  "irq": 99115,
+  "irq": 99114,
   "result": 99120,
   "idle": 99121,
   "beat_period": 380

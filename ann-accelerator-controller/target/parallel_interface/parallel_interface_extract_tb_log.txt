@@ -4,13 +4,13 @@ Reading pref.tcl
 
 # ** Note: (vsim-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
 # vsim -c -do "run -all; quit" work.parallel_interface_extract_tb 
-# Start time: 17:17:02 on Dec 14,2026
+# Start time: 08:01:16 on Dec 31,2026
 # ** Note: (vsim-3812) Design is being optimized...
 # ** Note: (vopt-220) 'C:/altera/25.1std/questa_fse/win64/../modelsim.ini' is used as the ini file.
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_data".
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1/_viscom".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_data".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt/_viscom".
 # Access is denied. (GetLastError() = 5)
-# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt1".
+# ** Warning: (vopt-133) Unable to remove directory "C:/Users/nir.ben-haim/OneDrive - Technion/Desktop/Nir/master/NEMO/NEMO P2/simulator + waves/NEMO_RTL/ann-accelerator-controller/work/@_opt".
 # Access is denied. (GetLastError() = 5)
 # ** Note: (vsim-12126) Error and warning message counts have been restored: Errors=0, Warnings=3.
 # //  Questa Altera Starter FPGA Edition-64
@@ -95,66 +95,88 @@ Reading pref.tcl
 #     PI outputs    : data=0x5a addr=0x1234 cmd=000 valid=0
 #     decoded idx   : PE=0 SA=4 row=8 col=52
 #     RESULT: PASS (exp data=5a addr=1234 valid=0)
-#   Test: reserved bit 0 set (ERASE)
+#   Test: reserved bit 0 set (READ)
 #     host_data hex : 0x3c042101
 #     host_data bin : 00111100-00-0001-0000-100001-00000001
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 1 set (ERASE)
+#   Test: reserved bit 1 set (READ)
 #     host_data hex : 0x3c042102
 #     host_data bin : 00111100-00-0001-0000-100001-00000010
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 2 set (ERASE)
+#   Test: reserved bit 2 set (READ)
 #     host_data hex : 0x3c042104
 #     host_data bin : 00111100-00-0001-0000-100001-00000100
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 3 set (ERASE)
+#   Test: reserved bit 3 set (READ)
 #     host_data hex : 0x3c042108
 #     host_data bin : 00111100-00-0001-0000-100001-00001000
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 4 set (ERASE)
+#   Test: reserved bit 4 set (READ)
 #     host_data hex : 0x3c042110
 #     host_data bin : 00111100-00-0001-0000-100001-00010000
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 5 set (ERASE)
+#   Test: reserved bit 5 set (READ)
 #     host_data hex : 0x3c042120
 #     host_data bin : 00111100-00-0001-0000-100001-00100000
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 6 set (ERASE)
+#   Test: reserved bit 6 set (READ)
 #     host_data hex : 0x3c042140
 #     host_data bin : 00111100-00-0001-0000-100001-01000000
-#     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
-#   Test: reserved bit 7 set (ERASE)
+#   Test: reserved bit 7 set (READ)
 #     host_data hex : 0x3c042180
 #     host_data bin : 00111100-00-0001-0000-100001-10000000
+#     host_cmd      : 001
+#     PI outputs    : data=0x3c addr=0x0421 cmd=001 valid=0
+#     decoded idx   : PE=0 SA=1 row=0 col=33
+#     RESULT: PASS (exp data=3c addr=0421 valid=0)
+#   Test: PROG pulse_num=0xA5 pulse_width=0x3C
+#     host_data hex : 0xa504213c
+#     host_data bin : 10100101-00-0001-0000-100001-00111100
+#     host_cmd      : 010
+#     PI outputs    : data=0xa5 addr=0x0421 cmd=010 valid=1
+#     decoded idx   : PE=0 SA=1 row=0 col=33
+#     RESULT: PASS (exp data=a5 addr=0421 valid=1)
+#   Test: ERASE pulse_num=0x01 pulse_width=0xFF
+#     host_data hex : 0x01ffffff
+#     host_data bin : 00000001-11-1111-1111-111111-11111111
 #     host_cmd      : 011
-#     PI outputs    : data=0x3c addr=0x0421 cmd=011 valid=0
+#     PI outputs    : data=0x01 addr=0xffff cmd=011 valid=1
+#     decoded idx   : PE=3 SA=15 row=15 col=63
+#     RESULT: PASS (exp data=01 addr=ffff valid=1)
+#     RESULT: PASS (pulse field round-trip)
+#   Test: INF reserved bit set
+#     host_data hex : 0x3c042180
+#     host_data bin : 00111100-00-0001-0000-100001-10000000
+#     host_cmd      : 100
+#     PI outputs    : data=0x3c addr=0x0421 cmd=100 valid=0
 #     decoded idx   : PE=0 SA=1 row=0 col=33
 #     RESULT: PASS (exp data=3c addr=0421 valid=0)
 # ----------------------------------------
-# SUMMARY: 17 passed, 0 failed
-# RESULT: PASS (all 17 checks passed)
-# ** Note: $finish    : tb/Parallel_Interface/tb/parallel_interface_extract_tb.sv(149)
-#    Time: 46 ns  Iteration: 0  Instance: /parallel_interface_extract_tb
-# End time: 17:17:08 on Dec 14,2026, Elapsed time: 0:00:06
+# SUMMARY: 21 passed, 0 failed
+# RESULT: PASS (all 21 checks passed)
+# ** Note: $finish    : tb/Parallel_Interface/tb/parallel_interface_extract_tb.sv(165)
+#    Time: 49 ns  Iteration: 0  Instance: /parallel_interface_extract_tb
+# End time: 08:01:19 on Dec 31,2026, Elapsed time: 0:00:03
 # Errors: 0, Warnings: 3

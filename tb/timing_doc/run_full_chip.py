@@ -147,8 +147,17 @@ def check_all(R, ref):
         ev[tag] = dict(last_pixel=last_px, inf_on=inf_on, compute_done=done, starts=starts[:3], acts=acts[:3])
         ck(tag, len(starts) == 128 and len(acts) == 16 and len(clears) == 16,
            f"controller strobes: start x{len(starts)}, dsa_clear x{len(clears)}, act_start x{len(acts)}")
-        tv_ok = all(R[c + 1]["tree_v"] == R[c]["start"] for c in ic if c + 1 in R and R[c + 1]["phase"] == phase)
-        ck(tag, tv_ok, "tree out_valid = start delayed by 1 cycle, on every traced INF cycle (1-cycle tree)")
+        # The trace is sampled just after the falling edge. A tree that captures
+        # on the rising edge shows out_valid / sum one row after start (lat 1);
+        # one that captures on the falling edge shows them in the same row (lat 0).
+        lat = tree_latency(R, ic, phase)
+        ev[tag]["tree_lat"] = lat
+        tv_ok = lat is not None
+        ck(tag, tv_ok, "tree out_valid = start delayed by " +
+           ("1 cycle, on every traced INF cycle (tree captures on the rising edge)" if lat == 1 else
+            "half a cycle, on every traced INF cycle (tree captures on the falling edge)" if lat == 0 else
+            "1 or half a cycle: neither holds on every traced INF cycle"))
+        lat = 1 if lat is None else lat
         av_ok = all(R[c + 1]["act_v"] == R[c]["act_start"] for c in ic if c + 1 in R and R[c + 1]["phase"] == phase)
         ck(tag, av_ok, "act_valid = act_start delayed by 1 cycle")
         adc_err = sum(1 for i, c in enumerate(starts) for sa, key in ((0, "adc_sa0"), (2, "adc_sa2"), (4, "adc_sa4"), (15, "adc_sa15"))
@@ -156,10 +165,10 @@ def check_all(R, ref):
         ck(tag, adc_err == 0, f"ADC codes of PE 1, ADC 0, SA 0 / 2 / 4 / 15 held in each start cycle = reference "
                               f"({len(starts) * 4} codes)")
         sum_err = sum(1 for i, c in enumerate(starts)
-                      if I(R[c + 1], "tree_sum") != rf.tree(PROBE_PE, PROBE_G, i // 8, 7 - i % 8))
-        ck(tag, sum_err == 0, "tree 4 (PE 1, ADC 0) sum one cycle after each start = reference, all 128 planes")
+                      if I(R[c + lat], "tree_sum") != rf.tree(PROBE_PE, PROBE_G, i // 8, 7 - i % 8))
+        ck(tag, sum_err == 0, f"tree 4 (PE 1, ADC 0) sum {'one cycle' if lat else 'half a cycle'} after each start = reference, all 128 planes")
         acc_err = sum(1 for i, c in enumerate(starts)
-                      if I(R[c + 2], "acc") != rf.acc_steps[(PROBE_PE, PROBE_G, i // 8, 7 - i % 8)])
+                      if I(R[c + lat + 1], "acc") != rf.acc_steps[(PROBE_PE, PROBE_G, i // 8, 7 - i % 8)])
         ck(tag, acc_err == 0, "tree 4 DSA accumulator after each plane = reference (acc = 2 * acc + sum, MSB first)")
         clr_ok = all(I(R[c + 1], "acc") == 0 for c in clears)
         ck(tag, clr_ok, "acc_out = 0 in the cycle after each dsa_clear")
@@ -290,11 +299,19 @@ META = {
                       marks=[(0, "m-accept", "accept")]),
     "full_inf1_k7": dict(title="INF 1, column k=7 of PE 1: ADC codes, tree sum, DSA and activation from the RTL",
                          sub="Tree 4 = ADC 0 of the 16 SAs of PE 1 (output 71). Pixel p = p. Cycle 0 = first plane (b7) of k=7.",
-                         marks=[(0, "m-b7", "b7 of k=7"), (11, "m-act", "act_valid")]),
+                         marks=[(0, "m-b7", "b7 of k=7"), (10, "m-act", "act_valid")]),
     "full_inf2_k10": dict(title="INF 2, column k=10 of PE 1: 4-bit pixels, so planes b7 to b4 are empty",
                           sub="Same tree 4 (output 74). Two of its 16 ADC inputs shown. Cycle 0 = first plane (b7) of k=10.",
-                          marks=[(0, "m-b7", "b7 of k=10"), (11, "m-act", "act_valid")]),
+                          marks=[(0, "m-b7", "b7 of k=10"), (10, "m-act", "act_valid")]),
 }
+
+
+def tree_latency(R, ic, phase):
+    """Rows from start to tree out_valid in the trace: 1, 0, or None if neither fits."""
+    for lat in (1, 0):
+        if all(R[c + lat]["tree_v"] == R[c]["start"] for c in ic if c + lat in R and R[c + lat]["phase"] == phase):
+            return lat
+    return None
 
 
 # ----------------------------------------------------------------------------
@@ -308,12 +325,14 @@ def doc_tables(R, ev, ref):
     out.append("|---|---|---|---|---|---|---|---|")
     st = [c for c in sorted(R) if R[c]["phase"] == "inf1" and R[c]["start"] == "1"]
     L = ev["inf1"]["last_pixel"]
+    lat = ev["inf1"].get("tree_lat")
+    lat = 1 if lat is None else lat
     for j in range(8):
         i = 7 * 8 + j
         b = 7 - j
         c = st[i]
         out.append(f"| b{b} | {c - 1 - L} | {(37 >> b) & 1} | {(71 >> b) & 1} | {R[c]['adc_sa2']} | {R[c]['adc_sa4']} | "
-                   f"{R[c + 1]['tree_sum']} | {R[c + 2]['acc']} |")
+                   f"{R[c + lat]['tree_sum']} | {R[c + lat + 1]['acc']} |")
     out.append(f"\nact_out = {r1.out[71]} (reference 37 + 71 = 108)\n")
     for n in (1, 2):
         rf = ref[n]
