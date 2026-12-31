@@ -299,10 +299,10 @@ META = {
                       marks=[(0, "m-accept", "accept")]),
     "full_inf1_k7": dict(title="INF 1, column k=7 of PE 1: ADC codes, tree sum, DSA and activation from the RTL",
                          sub="Tree 4 = ADC 0 of the 16 SAs of PE 1 (output 71). Pixel p = p. Cycle 0 = first plane (b7) of k=7.",
-                         marks=[(0, "m-b7", "b7 of k=7"), (8, "m-b7", "b7 of k=8"), (10, "m-act", "act_valid")]),
+                         marks=[(0, "m-b7", "b7 of k=7"), (8, "m-b7-next", "b7 of k=8"), (10, "m-act", "act_valid")]),
     "full_inf2_k10": dict(title="INF 2, column k=10 of PE 1: 4-bit pixels, so planes b7 to b4 are empty",
                           sub="Same tree 4 (output 74). Two of its 16 ADC inputs shown. Cycle 0 = first plane (b7) of k=10.",
-                          marks=[(0, "m-b7", "b7 of k=10"), (8, "m-b7", "b7 of k=11"), (10, "m-act", "act_valid")]),
+                          marks=[(0, "m-b7", "b7 of k=10"), (8, "m-b7-next", "b7 of k=11"), (10, "m-act", "act_valid")]),
 }
 
 
